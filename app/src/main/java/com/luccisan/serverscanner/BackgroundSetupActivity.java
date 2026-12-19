@@ -113,7 +113,9 @@ public class BackgroundSetupActivity extends Activity {
         if (Build.VERSION.SDK_INT>=21) check.setButtonTintList(android.content.res.ColorStateList.valueOf(BLUE));
         check.setChecked(prefs.getBoolean("step_"+index,false));
         check.setOnCheckedChangeListener((buttonView,isChecked)->{
-            prefs.edit().putBoolean("step_"+index,isChecked).apply();
+            SharedPreferences.Editor editor=prefs.edit().putBoolean("step_"+index,isChecked);
+            if (!isChecked) editor.putBoolean("complete",false);
+            editor.apply();
             refreshContinue();
         });
         LinearLayout.LayoutParams chk=lp(-1,-2); chk.topMargin=dp(5); card.addView(check,chk);
