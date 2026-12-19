@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lucci_bg">#090A0D</color>
+    <color name="lucci_surface">#14161B</color>
+    <color name="lucci_surface_raised">#1A1C22</color>
+    <color name="lucci_red">#E5394F</color>
+    <color name="lucci_text">#F4F1F2</color>
+    <color name="lucci_muted">#9B969D</color>
+</resources>
