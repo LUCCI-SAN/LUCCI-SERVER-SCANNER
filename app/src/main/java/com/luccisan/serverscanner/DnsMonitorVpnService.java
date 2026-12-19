@@ -287,7 +287,7 @@ public class DnsMonitorVpnService extends VpnService {
         PendingIntent content = PendingIntent.getActivity(this, 0, open, flags);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
-        return b.setSmallIcon(android.R.drawable.stat_sys_vpn_ic)
+        return b.setSmallIcon(android.R.drawable.ic_menu_info_details)
                 .setContentTitle("LUCCI — مراقبة DNS")
                 .setContentText("يرصد طلبات النطاقات الخاصة بـ OPBR فقط. لا يوجد حجب.")
                 .setContentIntent(content).setOngoing(true).build();
