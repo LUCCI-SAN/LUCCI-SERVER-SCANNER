@@ -2,7 +2,7 @@
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">@color/lucci_red</item>
+        <item name="android:colorAccent">#287BFF</item>
         <item name="android:windowBackground">@color/lucci_bg</item>
         <item name="android:statusBarColor">@color/lucci_bg</item>
         <item name="android:navigationBarColor">@color/lucci_bg</item>
