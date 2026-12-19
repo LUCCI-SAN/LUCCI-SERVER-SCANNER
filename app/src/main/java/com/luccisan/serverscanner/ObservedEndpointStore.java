@@ -5,48 +5,78 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.UUID;
 
 public final class ObservedEndpointStore {
     private static final String PREFS = "lucci_dns_observer";
     private static final String KEY_ENDPOINTS = "endpoints";
+    private static final int MAX_ENDPOINTS = 150;
     private ObservedEndpointStore() {}
+
+    public static synchronized void beginSession(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        prefs.edit().putString("active_session", UUID.randomUUID().toString()).apply();
+    }
 
     public static synchronized void record(Context context, String domain, String ip) {
         if (domain == null || domain.trim().isEmpty() || ip == null || ip.trim().isEmpty()) return;
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         JSONArray old = getEndpoints(context);
         JSONArray next = new JSONArray();
-        Set<String> seen = new HashSet<>();
-        String key = domain.toLowerCase() + "|" + ip;
+        String normalizedDomain = domain.trim().toLowerCase(java.util.Locale.ROOT);
+        String session = prefs.getString("active_session", "unknown");
         long now = System.currentTimeMillis();
+        boolean updated = false;
 
         for (int i = 0; i < old.length(); i++) {
             JSONObject item = old.optJSONObject(i);
             if (item == null) continue;
-            String existingKey = item.optString("domain", "").toLowerCase()
-                    + "|" + item.optString("ip", "");
-            if (!existingKey.equals(key) && seen.add(existingKey)) {
+            boolean match = normalizedDomain.equals(item.optString("domain", "").toLowerCase(java.util.Locale.ROOT))
+                    && ip.equals(item.optString("ip", ""));
+            if (match && !updated) {
+                try {
+                    long firstSeen = item.optLong("firstSeen", now);
+                    int observations = item.optInt("observations", 1) + 1;
+                    int sessions = item.optInt("sessionsSeen", 1);
+                    String previousSession = item.optString("lastSession", "");
+                    if (!session.equals(previousSession)) sessions++;
+                    item.put("domain", domain.trim());
+                    item.put("ip", ip);
+                    item.put("firstSeen", firstSeen);
+                    item.put("lastSeen", now);
+                    item.put("observations", observations);
+                    item.put("sessionsSeen", sessions);
+                    item.put("lastSession", session);
+                    item.put("source", "OPBR DNS");
+                } catch (JSONException ignored) {}
+                next.put(item);
+                updated = true;
+            } else if (!match) {
                 next.put(item);
             }
         }
-        JSONObject fresh = new JSONObject();
-        try {
-            fresh.put("domain", domain);
-            fresh.put("ip", ip);
-            fresh.put("lastSeen", now);
-            fresh.put("source", "OPBR DNS");
-            next.put(fresh);
-        } catch (JSONException ignored) { return; }
+
+        if (!updated) {
+            JSONObject fresh = new JSONObject();
+            try {
+                fresh.put("domain", domain.trim());
+                fresh.put("ip", ip);
+                fresh.put("firstSeen", now);
+                fresh.put("lastSeen", now);
+                fresh.put("observations", 1);
+                fresh.put("sessionsSeen", 1);
+                fresh.put("lastSession", session);
+                fresh.put("source", "OPBR DNS");
+                next.put(fresh);
+            } catch (JSONException ignored) { return; }
+        }
 
         JSONArray limited = new JSONArray();
-        int start = Math.max(0, next.length() - 100);
+        int start = Math.max(0, next.length() - MAX_ENDPOINTS);
         for (int i = start; i < next.length(); i++) limited.put(next.opt(i));
         prefs.edit().putString(KEY_ENDPOINTS, limited.toString())
                 .putLong("last_observed", now).apply();
     }
-
 
     public static synchronized void recordProbe(Context context, String ip,
                                                   boolean reachable, long tcpMillis) {
