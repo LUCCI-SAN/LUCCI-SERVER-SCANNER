@@ -210,6 +210,11 @@ public class MainActivity extends Activity {
             TextView a = txt(ip, 11, BLUE, false);
             a.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL);
             row.addView(d); row.addView(a);
+            TextView history = txt("مرات الرصد: " + item.optInt("observations", 1)
+                    + "  •  جلسات الظهور: " + item.optInt("sessionsSeen", 1), 10, MUTED, false);
+            LinearLayout.LayoutParams historyParams = lp(-1, -2);
+            historyParams.topMargin = dp(2);
+            row.addView(history, historyParams);
             if (item.optBoolean("tcpTested", false)) {
                 String quality = item.optString("quality", "غير محدد");
                 String timing = item.optBoolean("tcpReachable", false)
