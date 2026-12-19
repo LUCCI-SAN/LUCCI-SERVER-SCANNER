@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams dsp = lp(-1, -2); dsp.topMargin = dp(12); c.addView(discoverySummary, dsp);
         discoveryRows = new LinearLayout(this); discoveryRows.setOrientation(1);
         LinearLayout.LayoutParams drp = lp(-1, -2); drp.topMargin = dp(7); c.addView(discoveryRows, drp);
-        TextView limitation = txt("ملاحظة: DNS يكشف النطاقات التي تطلبها اللعبة فقط. لا يثبت وحده أن كل عنوان هو خادم مباراة، وقد لا تظهر الاتصالات التي تستخدم IP ثابتاً أو DNS مشفراً.", 10, 0xFFE8B66A, false);
+        TextView limitation = txt("ملاحظة: DNS يكشف النطاقات التي تطلبها اللعبة فقط. اختبار TCP/443 مؤشر وصول تقريبي وليس Ping المباراة، ولا يثبت أن العنوان خادم مباراة. لذلك لا يحجب التطبيق أي عنوان تلقائياً.", 10, 0xFFE8B66A, false);
         LinearLayout.LayoutParams np = lp(-1, -2); np.topMargin = dp(10); c.addView(limitation, np);
         refreshDiscoveryCard();
         return c;
@@ -201,6 +201,18 @@ public class MainActivity extends Activity {
             TextView a = txt(ip, 11, BLUE, false);
             a.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL);
             row.addView(d); row.addView(a);
+            if (item.optBoolean("tcpTested", false)) {
+                String quality = item.optString("quality", "غير محدد");
+                String timing = item.optBoolean("tcpReachable", false)
+                        ? "  •  TCP/443: " + item.optLong("tcpMillis", -1) + " ms"
+                        : "  •  TCP/443 غير متاح";
+                TextView q = txt("التقييم التقريبي: " + quality + timing, 10,
+                        item.optBoolean("tcpReachable", false) ? 0xFF8FB7FF : 0xFFE8B66A, false);
+                LinearLayout.LayoutParams qp = lp(-1, -2); qp.topMargin = dp(3); row.addView(q, qp);
+            } else {
+                TextView pending = txt("اختبار اتصال TCP/443 قيد الانتظار…", 10, MUTED, false);
+                LinearLayout.LayoutParams pp = lp(-1, -2); pp.topMargin = dp(3); row.addView(pending, pp);
+            }
             LinearLayout.LayoutParams p = lp(-1, -2); p.topMargin = dp(8); discoveryRows.addView(row, p);
             if (i > entries.length() - shown) {
                 View line = new View(this); line.setBackgroundColor(LINE);
