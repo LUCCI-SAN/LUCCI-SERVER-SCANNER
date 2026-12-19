@@ -45,7 +45,7 @@ public class BackgroundSetupActivity extends Activity {
         scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
 
         ImageView art=new ImageView(this);
-        art.setImageResource(R.drawable.lucci_portrait_art);
+        art.setImageResource(R.drawable.lucci_portrait);
         art.setScaleType(ImageView.ScaleType.CENTER_CROP);
         art.setBackground(box(0xFF101D35,BLUE));
         art.setClipToOutline(true);
