@@ -57,6 +57,11 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (!getSharedPreferences("lucci_setup", MODE_PRIVATE).getBoolean("complete", false)) {
+            startActivity(new Intent(this, BackgroundSetupActivity.class));
+            finish();
+            return;
+        }
         Window w=getWindow(); w.setStatusBarColor(BG); w.setNavigationBarColor(BG);
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener);
         buildScreen();
