@@ -23,13 +23,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    private static final int BG = 0xFF090A0D;
-    private static final int SURFACE = 0xFF14161B;
-    private static final int SURFACE_RAISED = 0xFF1A1C22;
-    private static final int RED = 0xFFE5394F;
-    private static final int TEXT = 0xFFF4F1F2;
-    private static final int MUTED = 0xFF9B969D;
-    private static final int LINE = 0xFF2A2B32;
+    private static final int BG = 0xFF070B14;
+    private static final int SURFACE = 0xFF111A2B;
+    private static final int SURFACE_RAISED = 0xFF172238;
+    private static final int RED = 0xFF287BFF;
+    private static final int TEXT = 0xFFD5DCE8;
+    private static final int MUTED = 0xFF9AA8BD;
+    private static final int LINE = 0xFF263B5B;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private EditText hostInput;
@@ -61,7 +61,9 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
         page.addView(buildTopBar());
-        page.addView(space(22));
+        page.addView(space(10));
+        page.addView(buildSetupButton());
+        page.addView(space(16));
         page.addView(buildHeroCard());
         page.addView(space(16));
         page.addView(buildStatusCard());
@@ -88,6 +90,19 @@ public class MainActivity extends Activity {
         version.setBackground(roundRect(SURFACE_RAISED, LINE, 1, 24));
         row.addView(version);
         return row;
+    }
+
+    private View buildSetupButton() {
+        Button button = new Button(this);
+        button.setText("إعداد التشغيل في الخلفية  ⚙");
+        button.setTextColor(TEXT);
+        button.setTextSize(13);
+        button.setAllCaps(false);
+        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        button.setBackground(roundRect(0xFF123A79, 0xFF287BFF, 1, 12));
+        button.setOnClickListener(v -> startActivity(
+                new android.content.Intent(this, BackgroundSetupActivity.class)));
+        return button;
     }
 
     private View buildHeroCard() {
