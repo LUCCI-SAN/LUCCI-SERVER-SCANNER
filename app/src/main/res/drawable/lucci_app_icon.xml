@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#070B14" android:pathData="M0,0h108v108h-108z"/>
+    <path android:fillColor="#102B5B" android:alpha="0.8" android:pathData="M0,0h108v108h-108z"/>
+    <path android:fillColor="#287BFF" android:alpha="0.28" android:pathData="M54,2a52,52 0,1 0,0 104a52,52 0,1 0,0 -104"/>
+    <!-- LUCCI lettering behind the portrait -->
+    <path android:fillColor="#8FB7FF" android:alpha="0.78" android:pathData="M5,8h7v19h12v6H5zM26,8h6v17q0,5 4,5t4,-5V8h6v18q0,10 -10,10t-10,-10zM49,8h20v6H56v15h13v6H49zM72,8h20v6H79v15h13v6H72zM95,8h7v27h-7z"/>
+    <!-- Hat and hair -->
+    <path android:fillColor="#05070C" android:pathData="M17,48Q22,23 54,22Q86,23 91,48L84,54Q54,45 24,54z"/>
+    <path android:fillColor="#D5DCE8" android:pathData="M11,48Q54,38 97,48L94,54Q54,47 14,55z"/>
+    <path android:fillColor="#101827" android:pathData="M26,50Q24,36 43,31Q71,25 84,47L77,58 70,47Q52,54 35,48z"/>
+    <path android:fillColor="#E2B58D" android:pathData="M34,49Q34,39 54,39Q74,39 74,50L70,75Q65,86 54,88Q42,85 38,74z"/>
+    <path android:fillColor="#090D16" android:pathData="M31,53Q24,69 39,91L44,78 39,59zM77,53Q84,69 69,91L64,78 69,59z"/>
+    <path android:fillColor="#10131D" android:pathData="M40,61l10,-2 -5,5zM58,59l11,1 -6,5z"/>
+    <path android:fillColor="#D83B48" android:pathData="M41,62l7,-1 -4,2zM60,61l7,1 -4,2z"/>
+    <path android:fillColor="#17131A" android:pathData="M47,76q7,4 14,-1q-3,9 -9,8z"/>
+    <path android:fillColor="#05070C" android:pathData="M15,88Q28,79 39,83L54,94 69,83Q82,79 94,88L103,108H5z"/>
+    <path android:fillColor="#D5DCE8" android:alpha="0.8" android:pathData="M20,91l6,-3 3,5 -6,3zM34,98l6,-3 3,5 -6,3zM73,93l6,-4 3,5 -6,3zM87,99l6,-3 3,5 -6,3z"/>
+    <path android:fillColor="#287BFF" android:pathData="M8,103h92v2H8z"/>
+</vector>
