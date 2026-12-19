@@ -10,6 +10,12 @@ Android diagnostic prototype for discovering DNS names requested by One Piece Bo
 - Records DNS A answers (IPv4) and displays discovered domain/IP pairs.\n- Keeps first-seen/last-seen timestamps, repeat-observation counts, and distinct monitor-session counts for each domain/IP pair.\n- Preserves existing TCP probe metadata when the same endpoint is observed again.\n- Caps stored history at 150 unique domain/IP pairs to limit device storage.
 - Runs a lightweight TCP/443 reachability check for each observed IP and ranks the results in the UI.
 
+## Optional Shizuku integration
+- Includes the official Shizuku API/provider (13.1.5) as an optional integration.
+- Detects whether the Shizuku binder is available, requests app-specific permission, and reports whether the backend runs as ADB/Shell (UID 2000) or Root (UID 0).
+- Shizuku is not required. If absent, stopped, or permission is denied, the regular DNS monitor remains available.
+- This first phase performs status and permission diagnostics only. It does not execute privileged shell commands, alter system settings, force the app to stay alive, inspect encrypted game traffic, or select/block game servers.
+
 ## Important limitations
 - DNS observation sees only names resolved while the monitor is active. Cached, hard-coded IPs, encrypted DNS, IPv6-only answers, and non-DNS discovery methods may not appear.
 - A DNS answer does not prove that an IP is a match server; it may be a CDN, login, analytics, or another service.
