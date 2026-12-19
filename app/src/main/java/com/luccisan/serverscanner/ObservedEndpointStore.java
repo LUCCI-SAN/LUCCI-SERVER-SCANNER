@@ -47,6 +47,33 @@ public final class ObservedEndpointStore {
                 .putLong("last_observed", now).apply();
     }
 
+
+    public static synchronized void recordProbe(Context context, String ip,
+                                                  boolean reachable, long tcpMillis) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        JSONArray old = getEndpoints(context);
+        JSONArray next = new JSONArray();
+        String quality = !reachable ? "تعذر TCP/443"
+                : tcpMillis <= 80 ? "سريع"
+                : tcpMillis <= 150 ? "جيد"
+                : tcpMillis <= 250 ? "متوسط" : "بطيء";
+        for (int i = 0; i < old.length(); i++) {
+            JSONObject item = old.optJSONObject(i);
+            if (item == null) continue;
+            if (ip.equals(item.optString("ip", ""))) {
+                try {
+                    item.put("tcpTested", true);
+                    item.put("tcpReachable", reachable);
+                    item.put("tcpMillis", reachable ? tcpMillis : -1);
+                    item.put("quality", quality);
+                    item.put("testedAt", System.currentTimeMillis());
+                } catch (JSONException ignored) {}
+            }
+            next.put(item);
+        }
+        prefs.edit().putString(KEY_ENDPOINTS, next.toString()).apply();
+    }
+
     public static JSONArray getEndpoints(Context context) {
         String raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY_ENDPOINTS, "[]");
