@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
         row.addView(txt("●",12,BLUE,true));
         row.addView(txt("  حالة محرك المراقبة",14,SILVER,true),new LinearLayout.LayoutParams(0,-2,1));
         TextView badge=txt("وضع التشخيص",10,BLUE,true); badge.setPadding(dp(8),dp(5),dp(8),dp(5)); badge.setBackground(shape(0xFF10264A,BLUE,1,18)); row.addView(badge); c.addView(row);
-        TextView d=txt("مصدر التقاط حركة OPBR لم يُربط بعد. لن نصنّف أي عنوان على أنه خادم مباراة دون دليل.",12,MUTED,false);
+        TextView d=txt("الرصد التلقائي يعمل على استعلامات DNS الخاصة بـ OPBR فقط. يلزم تحقق إضافي قبل اعتبار أي عنوان خادم مباراة.",12,MUTED,false);
         LinearLayout.LayoutParams p=lp(-1,-2); p.topMargin=dp(8); c.addView(d,p); return c;
     }
 
@@ -265,7 +265,7 @@ public class MainActivity extends Activity {
     private View noteCard() {
         LinearLayout c=card(); c.setPadding(dp(14),dp(13),dp(14),dp(13));
         c.addView(txt("حدود النسخة الحالية",13,SILVER,true));
-        TextView b=txt("لا تلتقط هذه النسخة اتصالات اللعبة تلقائياً، ولا تؤكد خوادم المباريات، ولا تحجب أو تغيّر مسار الاتصال. سنضيف الرصد عبر VPN محلي بعد اختباره دون تعطيل المباراة.",11,MUTED,false);
+        TextView b=txt("تلتقط هذه النسخة استعلامات DNS الخاصة بـ OPBR وتختبر اتصال TCP/443 بصورة تشخيصية فقط. لا تلتقط حمولة المباراة أو حركة UDP/TCP كاملة، ولا تقيس فقد الحزم أو Ping اللعبة، ولا تحجب أو تغيّر اختيار الخادم.",11,MUTED,false);
         LinearLayout.LayoutParams p=lp(-1,-2); p.topMargin=dp(6); c.addView(b,p); return c;
     }
 
