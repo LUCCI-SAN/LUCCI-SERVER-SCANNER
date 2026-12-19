@@ -38,7 +38,7 @@ public class DnsMonitorVpnService extends VpnService {
     private volatile boolean running;
     private ParcelFileDescriptor vpnInterface;
     private Thread readerThread;
-    private InetAddress upstreamDns;
+    private final List<InetAddress> upstreamDnsServers = new ArrayList<>();
     private final ExecutorService probeExecutor = Executors.newSingleThreadExecutor();
     private final Set<String> probedIps = ConcurrentHashMap.newKeySet();
 
@@ -70,12 +70,17 @@ public class DnsMonitorVpnService extends VpnService {
                 underlying = cm.getActiveNetwork();
                 if (underlying != null) {
                     LinkProperties lp = cm.getLinkProperties(underlying);
-                    if (lp != null && !lp.getDnsServers().isEmpty()) {
-                        upstreamDns = lp.getDnsServers().get(0);
+                    if (lp != null) {
+                        for (InetAddress dns : lp.getDnsServers()) {
+                            if (!upstreamDnsServers.contains(dns)) upstreamDnsServers.add(dns);
+                        }
                     }
                 }
             }
-            if (upstreamDns == null) upstreamDns = InetAddress.getByName("1.1.1.1");
+            InetAddress cloudflare = InetAddress.getByName("1.1.1.1");
+            InetAddress google = InetAddress.getByName("8.8.8.8");
+            if (!upstreamDnsServers.contains(cloudflare)) upstreamDnsServers.add(cloudflare);
+            if (!upstreamDnsServers.contains(google)) upstreamDnsServers.add(google);
 
             Builder builder = new Builder()
                     .setSession("LUCCI OPBR DNS Observer")
@@ -164,19 +169,24 @@ public class DnsMonitorVpnService extends VpnService {
     }
 
     private byte[] forwardDns(byte[] query) {
-        try (DatagramSocket socket = new DatagramSocket()) {
-            if (!protect(socket)) return null;
-            socket.setSoTimeout(2200);
-            byte[] receiveBuffer = new byte[4096];
-            DatagramPacket request = new DatagramPacket(query, query.length,
-                    new InetSocketAddress(upstreamDns, 53));
-            socket.send(request);
-            DatagramPacket reply = new DatagramPacket(receiveBuffer, receiveBuffer.length);
-            socket.receive(reply);
-            byte[] data = new byte[reply.getLength()];
-            System.arraycopy(reply.getData(), reply.getOffset(), data, 0, data.length);
-            return data;
-        } catch (Exception ignored) { return null; }
+        byte[] receiveBuffer = new byte[4096];
+        for (InetAddress dns : upstreamDnsServers) {
+            try (DatagramSocket socket = new DatagramSocket()) {
+                if (!protect(socket)) continue;
+                socket.setSoTimeout(1200);
+                DatagramPacket request = new DatagramPacket(query, query.length,
+                        new InetSocketAddress(dns, 53));
+                socket.send(request);
+                DatagramPacket reply = new DatagramPacket(receiveBuffer, receiveBuffer.length);
+                socket.receive(reply);
+                byte[] data = new byte[reply.getLength()];
+                System.arraycopy(reply.getData(), reply.getOffset(), data, 0, data.length);
+                return data;
+            } catch (Exception ignored) {
+                // Retry the next configured or fallback resolver.
+            }
+        }
+        return null;
     }
 
     private byte[] buildUdpReply(byte[] request, int ipHeaderLength,
