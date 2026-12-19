@@ -20,6 +20,11 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,6 +39,8 @@ public class DnsMonitorVpnService extends VpnService {
     private ParcelFileDescriptor vpnInterface;
     private Thread readerThread;
     private InetAddress upstreamDns;
+    private final ExecutorService probeExecutor = Executors.newSingleThreadExecutor();
+    private final Set<String> probedIps = ConcurrentHashMap.newKeySet();
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? ACTION_START : intent.getAction();
@@ -125,11 +132,35 @@ public class DnsMonitorVpnService extends VpnService {
 
         byte[] response = forwardDns(query);
         if (response == null) return;
-        for (String ip : readARecords(response)) ObservedEndpointStore.record(this, domain, ip);
+        for (String ip : readARecords(response)) {
+            ObservedEndpointStore.record(this, domain, ip);
+            probeEndpoint(ip);
+        }
 
         byte[] reply = buildUdpReply(packet, ipHeaderLength, sourcePort, response);
         try { out.write(reply); out.flush(); }
         catch (IOException error) { ObservedEndpointStore.setState(this, false, "تعذرت إعادة استجابة DNS."); }
+    }
+
+
+    // TCP/443 is only a reachability/handshake indicator, not the game's match ping.
+    // It is diagnostic metadata and never triggers filtering or DNS blocking.
+    private void probeEndpoint(String ip) {
+        if (probedIps.size() >= 80 || !probedIps.add(ip)) return;
+        probeExecutor.execute(() -> {
+            long started = System.nanoTime();
+            boolean reachable = false;
+            long elapsed = -1;
+            try (Socket socket = new Socket()) {
+                if (!protect(socket)) throw new IOException("تعذر حماية اتصال الاختبار من VPN.");
+                socket.connect(new InetSocketAddress(ip, 443), 1800);
+                elapsed = (System.nanoTime() - started) / 1_000_000L;
+                reachable = true;
+            } catch (Exception ignored) {
+                // Closed TCP/443 is not proof that the game endpoint is offline.
+            }
+            ObservedEndpointStore.recordProbe(this, ip, reachable, elapsed);
+        });
     }
 
     private byte[] forwardDns(byte[] query) {
@@ -257,6 +288,7 @@ public class DnsMonitorVpnService extends VpnService {
     private void stopMonitor() {
         running = false;
         if (readerThread != null) readerThread.interrupt();
+        probeExecutor.shutdownNow();
         try { if (vpnInterface != null) vpnInterface.close(); } catch (IOException ignored) {}
         vpnInterface = null;
         ObservedEndpointStore.setState(this, false, "المراقبة متوقفة");
