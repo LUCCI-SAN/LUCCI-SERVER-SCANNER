@@ -2,6 +2,8 @@ package com.luccisan.serverscanner;
 
 import android.app.Activity;
 import android.content.Context;
+import android.net.VpnService;
+import android.os.Build;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -19,6 +21,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.IOException;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -32,6 +36,9 @@ public class MainActivity extends Activity {
     private LinearLayout resultsContainer;
     private TextView resultSummary;
     private boolean destroyed;
+    private static final int VPN_REQUEST_CODE = 8041;
+    private TextView discoverySummary;
+    private LinearLayout discoveryRows;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -53,6 +60,7 @@ public class MainActivity extends Activity {
         page.addView(gap(14)); page.addView(hero());
         page.addView(gap(14)); page.addView(statusCard());
         page.addView(gap(12)); page.addView(stats());
+        page.addView(gap(14)); page.addView(discoveryCard());
         page.addView(gap(16)); page.addView(probeCard());
         page.addView(gap(14)); page.addView(resultsCard());
         page.addView(gap(14)); page.addView(noteCard());
@@ -98,6 +106,112 @@ public class MainActivity extends Activity {
         TextView v=txt(value,22,SILVER,true); v.setGravity(Gravity.CENTER); c.addView(v);
         TextView l=txt(label,10,MUTED,false); l.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams p=lp(-1,-2); p.topMargin=dp(4); c.addView(l,p); return c;
+    }
+
+
+    private View discoveryCard() {
+        LinearLayout c = card();
+        c.setPadding(dp(15), dp(15), dp(15), dp(15));
+        c.addView(txt("الاكتشاف التلقائي لنطاقات OPBR", 17, SILVER, true));
+        TextView intro = txt("يراقب LUCCI استعلامات DNS التي يصدرها تطبيق OPBR فقط، ثم يسجل أسماء النطاقات وعناوين IPv4 التي تعود بها الإجابات.", 12, MUTED, false);
+        LinearLayout.LayoutParams ip = lp(-1, -2); ip.topMargin = dp(7); c.addView(intro, ip);
+
+        TextView safety = txt("وضع مراقبة فقط: لا يوجد حجب أو تغيير لمسار اتصالات المباراة. حركة اللعبة غير المتعلقة بـ DNS تبقى خارج نفق المراقبة.", 11, 0xFF9FC2FF, false);
+        safety.setPadding(dp(10), dp(9), dp(10), dp(9));
+        safety.setBackground(shape(0xFF0C1B33, 0xFF244B82, 1, 10));
+        LinearLayout.LayoutParams sp = lp(-1, -2); sp.topMargin = dp(10); c.addView(safety, sp);
+
+        LinearLayout actions = new LinearLayout(this); actions.setGravity(Gravity.CENTER_VERTICAL);
+        Button start = button("بدء المراقبة", true);
+        Button stop = button("إيقاف", false);
+        actions.addView(start, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        View gap = new View(this); actions.addView(gap, new LinearLayout.LayoutParams(dp(8), 1));
+        actions.addView(stop, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        LinearLayout.LayoutParams ap = lp(-1, 46); ap.topMargin = dp(12); c.addView(actions, ap);
+        start.setOnClickListener(v -> requestDnsMonitor());
+        stop.setOnClickListener(v -> {
+            stopService(new Intent(this, DnsMonitorVpnService.class).setAction(DnsMonitorVpnService.ACTION_STOP));
+            ObservedEndpointStore.setState(this, false, "تم طلب إيقاف المراقبة");
+            refreshDiscoveryCard();
+        });
+
+        Button refresh = button("تحديث النتائج", false);
+        LinearLayout.LayoutParams rp = lp(-1, 40); rp.topMargin = dp(8); c.addView(refresh, rp);
+        refresh.setOnClickListener(v -> refreshDiscoveryCard());
+
+        discoverySummary = txt("المراقبة متوقفة", 12, BLUE, true);
+        LinearLayout.LayoutParams dsp = lp(-1, -2); dsp.topMargin = dp(12); c.addView(discoverySummary, dsp);
+        discoveryRows = new LinearLayout(this); discoveryRows.setOrientation(1);
+        LinearLayout.LayoutParams drp = lp(-1, -2); drp.topMargin = dp(7); c.addView(discoveryRows, drp);
+        TextView limitation = txt("ملاحظة: DNS يكشف النطاقات التي تطلبها اللعبة فقط. لا يثبت وحده أن كل عنوان هو خادم مباراة، وقد لا تظهر الاتصالات التي تستخدم IP ثابتاً أو DNS مشفراً.", 10, 0xFFE8B66A, false);
+        LinearLayout.LayoutParams np = lp(-1, -2); np.topMargin = dp(10); c.addView(limitation, np);
+        refreshDiscoveryCard();
+        return c;
+    }
+
+    private void requestDnsMonitor() {
+        Intent prepare = VpnService.prepare(this);
+        if (prepare != null) {
+            startActivityForResult(prepare, VPN_REQUEST_CODE);
+        } else {
+            startDnsMonitorService();
+        }
+    }
+
+    private void startDnsMonitorService() {
+        Intent service = new Intent(this, DnsMonitorVpnService.class).setAction(DnsMonitorVpnService.ACTION_START);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+        else startService(service);
+        if (discoverySummary != null) {
+            discoverySummary.setText("تم إرسال طلب بدء خدمة المراقبة. اضغط «تحديث النتائج» للتحقق من حالتها.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == VPN_REQUEST_CODE) {
+            if (resultCode == RESULT_OK) startDnsMonitorService();
+            else if (discoverySummary != null) discoverySummary.setText("لم تتم الموافقة على اتصال VPN؛ لم تبدأ المراقبة.");
+        }
+    }
+
+    private void refreshDiscoveryCard() {
+        if (discoverySummary == null || discoveryRows == null) return;
+        JSONArray entries = ObservedEndpointStore.getEndpoints(this);
+        boolean running = ObservedEndpointStore.isRunning(this);
+        discoverySummary.setText((running ? "● " : "○ ") + ObservedEndpointStore.getStatus(this)
+                + "\nالعناوين المرصودة: " + entries.length());
+        discoverySummary.setTextColor(running ? BLUE : MUTED);
+        discoveryRows.removeAllViews();
+        if (entries.length() == 0) {
+            TextView empty = txt("لا توجد نتائج بعد. ابدأ المراقبة ثم افتح OPBR واترك اللعبة تجري طلبات الشبكة.", 11, MUTED, false);
+            discoveryRows.addView(empty);
+            return;
+        }
+        int shown = Math.min(entries.length(), 12);
+        for (int i = entries.length() - 1; i >= entries.length() - shown; i--) {
+            JSONObject item = entries.optJSONObject(i);
+            if (item == null) continue;
+            String domain = item.optString("domain", "unknown");
+            String ip = item.optString("ip", "—");
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(1);
+            TextView d = txt(domain, 12, SILVER, true);
+            TextView a = txt(ip, 11, BLUE, false);
+            a.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL);
+            row.addView(d); row.addView(a);
+            LinearLayout.LayoutParams p = lp(-1, -2); p.topMargin = dp(8); discoveryRows.addView(row, p);
+            if (i > entries.length() - shown) {
+                View line = new View(this); line.setBackgroundColor(LINE);
+                LinearLayout.LayoutParams lp = lp(-1, 1); lp.topMargin = dp(6); discoveryRows.addView(line, lp);
+            }
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        refreshDiscoveryCard();
     }
 
     private View probeCard() {
