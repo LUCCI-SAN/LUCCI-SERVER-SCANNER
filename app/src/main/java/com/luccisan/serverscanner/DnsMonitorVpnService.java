@@ -94,6 +94,7 @@ public class DnsMonitorVpnService extends VpnService {
             vpnInterface = builder.establish();
             if (vpnInterface == null) throw new IOException("تعذر إنشاء واجهة VPN.");
             running = true;
+            ObservedEndpointStore.beginSession(this);
             ObservedEndpointStore.setState(this, true, "تتم مراقبة استعلامات DNS الخاصة بـ OPBR فقط");
             readerThread = new Thread(this::readPackets, "LucciDnsReader");
             readerThread.start();
