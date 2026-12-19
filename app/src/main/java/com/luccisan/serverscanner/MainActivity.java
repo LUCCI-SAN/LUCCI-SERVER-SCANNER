@@ -226,7 +226,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams pp = lp(-1, -2); pp.topMargin = dp(3); row.addView(pending, pp);
             }
             LinearLayout.LayoutParams p = lp(-1, -2); p.topMargin = dp(8); discoveryRows.addView(row, p);
-            if (i > entries.length() - shown) {
+            if (i < shown - 1) {
                 View line = new View(this); line.setBackgroundColor(LINE);
                 LinearLayout.LayoutParams lp = lp(-1, 1); lp.topMargin = dp(6); discoveryRows.addView(line, lp);
             }
