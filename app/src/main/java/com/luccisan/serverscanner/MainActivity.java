@@ -2,6 +2,7 @@ package com.luccisan.serverscanner;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.net.VpnService;
 import android.os.Build;
 import android.content.Intent;
@@ -29,6 +30,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity {
     private static final int BG=0xFF070B14, PANEL=0xFF111A2B, RAISED=0xFF172238;
@@ -42,10 +44,21 @@ public class MainActivity extends Activity {
     private static final int VPN_REQUEST_CODE = 8041;
     private TextView discoverySummary;
     private LinearLayout discoveryRows;
+    private TextView shizukuStatus;
+    private static final int SHIZUKU_REQUEST_CODE = 9137;
+    private final Shizuku.OnRequestPermissionResultListener shizukuPermissionListener = (requestCode, grantResult) -> {
+        if (requestCode == SHIZUKU_REQUEST_CODE) {
+            refreshShizukuCard();
+            if (shizukuStatus != null && grantResult != PackageManager.PERMISSION_GRANTED) {
+                shizukuStatus.setText("لم يتم منح الصلاحية. سيستمر التطبيق في وضعه العادي.");
+            }
+        }
+    };
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Window w=getWindow(); w.setStatusBarColor(BG); w.setNavigationBarColor(BG);
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener);
         buildScreen();
     }
 
@@ -91,6 +104,70 @@ public class MainActivity extends Activity {
         TextView badge=txt("وضع التشخيص",10,BLUE,true); badge.setPadding(dp(8),dp(5),dp(8),dp(5)); badge.setBackground(shape(0xFF10264A,BLUE,1,18)); row.addView(badge); c.addView(row);
         TextView d=txt("الرصد التلقائي يعمل على استعلامات DNS الخاصة بـ OPBR فقط. يلزم تحقق إضافي قبل اعتبار أي عنوان خادم مباراة.",12,MUTED,false);
         LinearLayout.LayoutParams p=lp(-1,-2); p.topMargin=dp(8); c.addView(d,p); return c;
+    }
+
+    private View shizukuCard() {
+        LinearLayout c = card();
+        c.setPadding(dp(15), dp(15), dp(15), dp(15));
+        c.addView(txt("مساعد Shizuku الاختياري", 16, SILVER, true));
+        TextView description = txt("يسمح للتطبيق بالتحقق من اتصال Shizuku ومستوى صلاحية ADB/Root بعد موافقتك. عدم تثبيته لا يؤثر على المراقبة الأساسية.", 12, MUTED, false);
+        LinearLayout.LayoutParams descriptionParams = lp(-1, -2);
+        descriptionParams.topMargin = dp(6);
+        c.addView(description, descriptionParams);
+        shizukuStatus = txt("جارٍ التحقق من حالة Shizuku…", 11, BLUE, true);
+        LinearLayout.LayoutParams statusParams = lp(-1, -2);
+        statusParams.topMargin = dp(10);
+        c.addView(shizukuStatus, statusParams);
+        Button connect = button("فحص Shizuku ومنح الصلاحية", false);
+        LinearLayout.LayoutParams buttonParams = lp(-1, 44);
+        buttonParams.topMargin = dp(10);
+        c.addView(connect, buttonParams);
+        connect.setOnClickListener(v -> requestShizukuAccess());
+        refreshShizukuCard();
+        return c;
+    }
+
+    private void requestShizukuAccess() {
+        if (!Shizuku.pingBinder()) {
+            shizukuStatus.setText("Shizuku غير متصل. شغّل خدمته من تطبيقها، أو تابع دونها.");
+            return;
+        }
+        try {
+            if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+                refreshShizukuCard();
+            } else if (Shizuku.shouldShowRequestPermissionRationale()) {
+                shizukuStatus.setText("الصلاحية مرفوضة سابقاً. راجع أذونات LUCCI من تطبيق Shizuku.");
+            } else {
+                Shizuku.requestPermission(SHIZUKU_REQUEST_CODE);
+                shizukuStatus.setText("بانتظار موافقتك على طلب Shizuku…");
+            }
+        } catch (Exception e) {
+            shizukuStatus.setText("تعذر التواصل مع Shizuku. المراقبة العادية ما زالت متاحة.");
+        }
+    }
+
+    private void refreshShizukuCard() {
+        if (shizukuStatus == null) return;
+        try {
+            if (!Shizuku.pingBinder()) {
+                shizukuStatus.setText("غير متصل — المراقبة الأساسية تعمل دون Shizuku.");
+                shizukuStatus.setTextColor(MUTED);
+                return;
+            }
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                shizukuStatus.setText("متصل، لكن LUCCI لم يحصل على الإذن بعد.");
+                shizukuStatus.setTextColor(0xFFE8B66A);
+                return;
+            }
+            int uid = Shizuku.getUid();
+            String level = uid == 0 ? "Root" : (uid == 2000 ? "ADB / Shell" : "UID " + uid);
+            shizukuStatus.setText("متصل ومصرّح به • مستوى التشغيل: " + level
+                    + "\nالتحقق ناجح. لا يغيّر التطبيق إعدادات الشبكة أو يحجب عناوين.");
+            shizukuStatus.setTextColor(0xFF8FC6A0);
+        } catch (Exception e) {
+            shizukuStatus.setText("Shizuku غير جاهز حالياً. المراقبة الأساسية متاحة.");
+            shizukuStatus.setTextColor(MUTED);
+        }
     }
 
     private View stats() {
@@ -238,6 +315,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         refreshDiscoveryCard();
+        refreshShizukuCard();
     }
 
     private View probeCard() {
@@ -307,5 +385,5 @@ public class MainActivity extends Activity {
     private View gap(int h){View v=new View(this);v.setLayoutParams(new LinearLayout.LayoutParams(1,dp(h)));return v;}
     private LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w<0?w:dp(w),h<0?h:dp(h));}
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
-    @Override protected void onDestroy(){destroyed=true;worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener);worker.shutdownNow();super.onDestroy();}
 }
