@@ -1,19 +1,31 @@
 # LUCCI SERVER SCANNER
 
-Android-first network diagnostics project for studying endpoint quality relevant to One Piece Bounty Rush (OPBR).
+Android diagnostic prototype for discovering DNS names requested by One Piece Bounty Rush (OPBR).
 
-## Project goals
-- Discover and record network endpoints observed during normal gameplay, where Android platform capabilities permit.
-- Separate verified game-session endpoints from unrelated services before drawing conclusions.
-- Measure connection latency and reliability without treating a generic TCP probe as an in-game ping measurement.
-- Present clear diagnostics while avoiding changes that interrupt an active match.
+## Current prototype
+- Dark royal-blue, black and silver visual identity with Rob Lucci-inspired artwork.
+- Android background-setup guide for battery/autostart settings.
+- User-approved, local Android VPN service.
+- DNS-only observation limited to package `com.bandainamcoent.opbrww`.
+- Records DNS A answers (IPv4) and displays discovered domain/IP pairs.
+- Runs a lightweight TCP/443 reachability check for each observed IP and ranks the results in the UI.
 
 ## Important limitations
-A discovered IP address or a successful DNS/TCP probe does not by itself prove that the address is an OPBR match server, nor that the game can be made to connect to it. Android non-root networking restrictions also limit what a companion app can observe or control. Any filtering or routing feature must be validated separately and must not be described as guaranteed server selection.
+- DNS observation sees only names resolved while the monitor is active. Cached, hard-coded IPs, encrypted DNS, IPv6-only answers, and non-DNS discovery methods may not appear.
+- A DNS answer does not prove that an IP is a match server; it may be a CDN, login, analytics, or another service.
+- TCP/443 connection time is not OPBR match latency, UDP performance, packet loss, or server load.
+- The current build is **monitor-only**. It does not block endpoints, alter DNS answers, route match traffic, or force the game to select a server.
+- No filtering should be enabled until candidate match-server domains and the impact of filtering have been independently verified. Blocking an unverified address could prevent login, matchmaking, assets, or an active match from connecting.
 
-## Current status
-Project setup and capability validation are in progress. Features will be marked complete only after they are implemented and tested on a device.
+## How to try the monitor
+1. Install the debug APK on the Android device where OPBR is installed.
+2. Open LUCCI SERVER SCANNER and tap **Start monitoring** in the automatic discovery card.
+3. Approve Android's VPN permission prompt.
+4. Launch OPBR and use it normally for a short test.
+5. Return to LUCCI and tap **Refresh results**.
+6. Stop monitoring after the test.
 
-## Planned platforms
-- Android: primary application.
-- Windows: later companion implementation sharing endpoint analysis logic, with platform-specific networking code.
+The local VPN routes only the observer's DNS resolver address through the tunnel. Other OPBR traffic is not intentionally routed into the tunnel. Still, DNS behavior varies by Android version, Private DNS configuration, and network provider; verify that the game continues working on the device before leaving monitoring enabled.
+
+## Build
+GitHub Actions workflow: `.github/workflows/android.yml`
