@@ -24,6 +24,9 @@ import java.io.IOException;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -116,7 +119,7 @@ public class MainActivity extends Activity {
         TextView intro = txt("يراقب LUCCI استعلامات DNS التي يصدرها تطبيق OPBR فقط، ثم يسجل أسماء النطاقات وعناوين IPv4 التي تعود بها الإجابات.", 12, MUTED, false);
         LinearLayout.LayoutParams ip = lp(-1, -2); ip.topMargin = dp(7); c.addView(intro, ip);
 
-        TextView safety = txt("وضع مراقبة فقط: لا يوجد حجب أو تغيير لمسار اتصالات المباراة. حركة اللعبة غير المتعلقة بـ DNS تبقى خارج نفق المراقبة.", 11, 0xFF9FC2FF, false);
+        TextView safety = txt("وضع مراقبة فقط: لا يوجد حجب أو تغيير لمسار اتصالات المباراة. تُعرض العناوين ذات اتصال TCP/443 الأسرع أولاً، وهذا لا يغيّر اختيار خادم اللعبة.", 11, 0xFF9FC2FF, false);
         safety.setPadding(dp(10), dp(9), dp(10), dp(9));
         safety.setBackground(shape(0xFF0C1B33, 0xFF244B82, 1, 10));
         LinearLayout.LayoutParams sp = lp(-1, -2); sp.topMargin = dp(10); c.addView(safety, sp);
@@ -189,10 +192,19 @@ public class MainActivity extends Activity {
             discoveryRows.addView(empty);
             return;
         }
-        int shown = Math.min(entries.length(), 12);
-        for (int i = entries.length() - 1; i >= entries.length() - shown; i--) {
-            JSONObject item = entries.optJSONObject(i);
-            if (item == null) continue;
+        List<JSONObject> ranked = new ArrayList<>();
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject candidate = entries.optJSONObject(i);
+            if (candidate != null) ranked.add(candidate);
+        }
+        Collections.sort(ranked, Comparator.comparingLong(item -> {
+            if (!item.optBoolean("tcpTested", false)) return Long.MAX_VALUE;
+            if (!item.optBoolean("tcpReachable", false)) return Long.MAX_VALUE - 1;
+            return item.optLong("tcpMillis", Long.MAX_VALUE - 2);
+        }));
+        int shown = Math.min(ranked.size(), 12);
+        for (int i = 0; i < shown; i++) {
+            JSONObject item = ranked.get(i);
             String domain = item.optString("domain", "unknown");
             String ip = item.optString("ip", "—");
             LinearLayout row = new LinearLayout(this);
