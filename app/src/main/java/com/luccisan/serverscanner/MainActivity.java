@@ -90,7 +90,7 @@ public class MainActivity extends Activity {
         LinearLayout card=new LinearLayout(this); card.setOrientation(1);
         card.setBackground(gradient(new int[]{0xFF102B5B,0xFF111A2B,0xFF080D18},BLUE,1,20));
         card.setPadding(dp(14),dp(14),dp(14),dp(16));
-        ImageView art=new ImageView(this); art.setImageResource(R.drawable.lucci_portrait_art);
+        ImageView art=new ImageView(this); art.setImageResource(R.drawable.lucci_portrait);
         art.setScaleType(ImageView.ScaleType.CENTER_CROP);
         LinearLayout.LayoutParams ap=lp(-1,210); card.addView(art,ap);
         TextView tag=txt("CP0  •  NETWORK INTELLIGENCE",10,BLUE,true); tag.setLetterSpacing(.13f);
