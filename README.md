@@ -7,7 +7,7 @@ Android diagnostic prototype for discovering DNS names requested by One Piece Bo
 - Android background-setup guide for battery/autostart settings.
 - User-approved, local Android VPN service.
 - DNS-only observation limited to package `com.bandainamcoent.opbrww`.
-- Records DNS A answers (IPv4) and displays discovered domain/IP pairs.
+- Records DNS A answers (IPv4) and displays discovered domain/IP pairs.\n- Keeps first-seen/last-seen timestamps, repeat-observation counts, and distinct monitor-session counts for each domain/IP pair.\n- Preserves existing TCP probe metadata when the same endpoint is observed again.\n- Caps stored history at 150 unique domain/IP pairs to limit device storage.
 - Runs a lightweight TCP/443 reachability check for each observed IP and ranks the results in the UI.
 
 ## Important limitations
