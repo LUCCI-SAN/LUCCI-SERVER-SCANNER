@@ -65,7 +65,7 @@ public class BackgroundSetupActivity extends Activity {
         LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(15),dp(15),dp(15),dp(15)); card.setBackground(box(PANEL,0xFF263B5B));
         LinearLayout top=new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView n=text(number,13,BLUE,true); n.setPadding(dp(10),dp(6),dp(10),dp(6)); n.setBackground(box(0xFF10264A,BLUE));
-        top.addView(n); TextView h=text(heading,16,SILVER,true); LinearLayout.LayoutParams hp=lp(0,-2); hp.leftMargin=dp(10); top.addView(h,hp);
+        top.addView(n); TextView h=text(heading,16,SILVER,true); LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,android.view.ViewGroup.LayoutParams.WRAP_CONTENT,1f); hp.leftMargin=dp(10); top.addView(h,hp);
         card.addView(top);
         TextView b=text(body,13,MUTED,false); LinearLayout.LayoutParams bp=lp(-1,-2); bp.topMargin=dp(10); card.addView(b,bp);
         Button go=button(action,true); LinearLayout.LayoutParams gp=lp(-1,44); gp.topMargin=dp(12); card.addView(go,gp); go.setOnClickListener(click);
@@ -79,7 +79,7 @@ public class BackgroundSetupActivity extends Activity {
     private void openBatterySettings() {
         try {
             Intent i;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) i=new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) i=new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:"+getPackageName()));
             else i=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()));
             startActivity(i);
         } catch(Exception e) { openAppInfo(); }
