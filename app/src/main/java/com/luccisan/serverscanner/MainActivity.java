@@ -62,10 +62,7 @@ public class MainActivity extends Activity {
         setup.setOnClickListener(v->startActivity(new Intent(this,BackgroundSetupActivity.class)));
         page.addView(gap(14)); page.addView(hero());
         page.addView(gap(14)); page.addView(statusCard());
-        page.addView(gap(12)); page.addView(stats());
         page.addView(gap(14)); page.addView(discoveryCard());
-        page.addView(gap(16)); page.addView(probeCard());
-        page.addView(gap(14)); page.addView(resultsCard());
         page.addView(gap(14)); page.addView(noteCard());
         setContentView(scroll);
     }
