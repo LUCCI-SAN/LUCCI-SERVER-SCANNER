@@ -27,5 +27,10 @@
     <path android:fillColor="#E7EDF7" android:pathData="M272,245q18,-22 29,-2q8,17 -9,25l-18,-5q-10,-7 -2,-18z"/>
     <path android:fillColor="#D7E0EF" android:pathData="M292,243l22,-8 -11,14z"/>
     <path android:fillColor="#0A1020" android:pathData="M288,253l17,20 -23,-6z"/>
+    <!-- Rob Lucci details: red eyes, facial hair and leopard-spotted coat -->
+    <path android:fillColor="#D83B48" android:pathData="M132,183l18,-2 -7,4 -11,1zM182,181l19,-2 -8,5 -11,1z"/>
+    <path android:fillColor="#090B12" android:pathData="M143,215q17,8 35,-1l-4,8q-13,8 -27,0z"/>
+    <path android:fillColor="#090B12" android:pathData="M151,228q9,5 18,0l-3,13q-6,7 -12,0z"/>
+    <path android:fillColor="#D5DCE8" android:alpha="0.65" android:pathData="M78,307l14,-5 5,8 -14,5zM102,325l13,-6 5,9 -14,5zM61,347l14,-7 5,9 -14,6zM240,310l13,-5 6,9 -13,5zM264,337l14,-5 5,9 -14,5zM218,352l14,-6 5,9 -13,6z"/>
     <path android:fillColor="#287BFF" android:alpha="0.9" android:pathData="M0,385h320v3H0z"/>
 </vector>
