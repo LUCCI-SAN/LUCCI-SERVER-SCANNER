@@ -80,7 +80,7 @@ public class DnsMonitorVpnService extends VpnService {
             Builder builder = new Builder()
                     .setSession("LUCCI OPBR DNS Observer")
                     .setMtu(1500)
-                    .addAddress("10.74.0.1", 32)
+                    .addAddress("10.74.0.1", 30)
                     .addDnsServer(TUN_DNS)
                     .addRoute(TUN_DNS, 32)
                     .addAllowedApplication(OPBR_PACKAGE);
