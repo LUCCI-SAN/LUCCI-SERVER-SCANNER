@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class LocalSocks5Server implements Closeable {
     interface Observer {
         void onDestination(String address, int port, String protocol);
+        void onTcpConnected(String address, int port, long connectMillis);
         void onDnsResolved(String domain, String address);
     }
 
@@ -152,7 +153,11 @@ final class LocalSocks5Server implements Closeable {
             observer.onDestination(address.getHostAddress(), target.port, "TCP");
             remote.setTcpNoDelay(true);
             remote.setKeepAlive(true);
+            long connectStarted = System.nanoTime();
             remote.connect(new InetSocketAddress(address, target.port), 8000);
+            long connectMillis = Math.max(0L,
+                    (System.nanoTime() - connectStarted) / 1_000_000L);
+            observer.onTcpConnected(address.getHostAddress(), target.port, connectMillis);
             writeReply(clientOutput, 0);
             relayTcp(client, remote);
         } catch (IOException error) {
@@ -335,6 +340,7 @@ final class LocalSocks5Server implements Closeable {
                                        Map<Integer, String> sessionDns) throws IOException {
         InetSocketAddress client = sessionPeers.get(source);
         if (client == null) return;
+        observer.onDestination(source.getAddress().getHostAddress(), source.getPort(), "UDP_RX");
 
         if (source.getPort() == 53 && DnsPacketInspector.isResponse(payload)) {
             int id = DnsPacketInspector.transactionId(payload);
