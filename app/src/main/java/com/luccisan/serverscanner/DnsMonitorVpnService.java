@@ -13,6 +13,8 @@ import android.net.LinkProperties;
 import android.net.Network;
 import android.net.VpnService;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 
 import java.io.File;
@@ -46,6 +48,25 @@ public class DnsMonitorVpnService extends VpnService {
     private File hevConfig;
     private ExecutorService probeExecutor;
     private final Set<String> probedIps = ConcurrentHashMap.newKeySet();
+    private final Handler watchdogHandler = new Handler(Looper.getMainLooper());
+    private final Runnable engineWatchdog = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+            boolean healthy;
+            try {
+                healthy = HevTunnel.isRunning()
+                        && socksServer != null && socksServer.isRunning();
+            } catch (Throwable error) {
+                healthy = false;
+            }
+            if (!healthy) {
+                fail("توقف أحد مكونات محرك VPN؛ أُغلقت واجهة VPN لإعادة اتصال OPBR إلى مساره الطبيعي.");
+                return;
+            }
+            watchdogHandler.postDelayed(this, 1500);
+        }
+    };
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -151,6 +172,7 @@ public class DnsMonitorVpnService extends VpnService {
             running = true;
             ObservedEndpointStore.setState(this, true,
                     "محرك VPN يعمل: تمرير TCP/UDP لـ OPBR عبر Hev دون حجب الخوادم. IPv4 فقط حالياً.");
+            watchdogHandler.postDelayed(engineWatchdog, 1500);
         } catch (PackageManager.NameNotFoundException error) {
             if (pendingSocks != null) pendingSocks.close();
             fail("لم يتم العثور على OPBR بهذا المعرّف على الجهاز.");
@@ -268,6 +290,7 @@ public class DnsMonitorVpnService extends VpnService {
     }
 
     private void stopEngineResources() {
+        watchdogHandler.removeCallbacks(engineWatchdog);
         try { HevTunnel.stop(); } catch (Throwable ignored) {}
         if (socksServer != null) {
             socksServer.close();
