@@ -236,9 +236,27 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams ap = lp(-1, 46); ap.topMargin = dp(12); c.addView(actions, ap);
         start.setOnClickListener(v -> requestDnsMonitor());
         stop.setOnClickListener(v -> {
-            stopService(new Intent(this, DnsMonitorVpnService.class).setAction(DnsMonitorVpnService.ACTION_STOP));
-            ObservedEndpointStore.setState(this, false, "تم طلب إيقاف المراقبة");
-            refreshDiscoveryCard();
+            Intent stopIntent = new Intent(this, DnsMonitorVpnService.class)
+                    .setAction(DnsMonitorVpnService.ACTION_STOP);
+            try {
+                startService(stopIntent);
+                discoverySummary.setText("جارٍ إيقاف المراقبة وإغلاق واجهة VPN…");
+                discoverySummary.setTextColor(0xFFE8B66A);
+                stop.setEnabled(false);
+                stop.setText("جارٍ الإيقاف…");
+                discoverySummary.postDelayed(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        refreshDiscoveryCard();
+                        stop.setEnabled(true);
+                        stop.setText("إيقاف");
+                    }
+                }, 700);
+            } catch (Exception error) {
+                discoverySummary.setText("تعذر إرسال أمر الإيقاف: " + error.getMessage());
+                discoverySummary.setTextColor(0xFFE8B66A);
+                stop.setEnabled(true);
+                stop.setText("إيقاف");
+            }
         });
 
         Button refresh = button("تحديث النتائج", false);
