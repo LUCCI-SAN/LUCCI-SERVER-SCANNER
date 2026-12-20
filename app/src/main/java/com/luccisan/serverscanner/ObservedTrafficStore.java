@@ -86,6 +86,37 @@ public final class ObservedTrafficStore {
     }
 
 
+    public static synchronized void recordTcpConnect(Context context, String address,
+                                                       int port, long connectMillis) {
+        if (connectMillis < 0) return;
+        record(context, address, port, "TCP");
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        JSONArray old = getDestinations(context);
+        JSONArray next = new JSONArray();
+        String normalized = address.trim().toLowerCase(java.util.Locale.ROOT);
+        for (int i = 0; i < old.length(); i++) {
+            JSONObject item = old.optJSONObject(i);
+            if (item == null) continue;
+            if (normalized.equals(item.optString("address", "").toLowerCase(java.util.Locale.ROOT))
+                    && port == item.optInt("port", -1)
+                    && "TCP".equals(item.optString("protocol", ""))) {
+                try {
+                    int count = item.optInt("tcpConnectCount", 0);
+                    long total = item.optLong("tcpConnectTotalMs", 0);
+                    item.put("tcpConnectCount", count + 1);
+                    item.put("tcpConnectLastMs", connectMillis);
+                    item.put("tcpConnectTotalMs", total + connectMillis);
+                    item.put("tcpConnectAverageMs", (total + connectMillis) / (count + 1));
+                    long min = item.optLong("tcpConnectMinMs", Long.MAX_VALUE);
+                    item.put("tcpConnectMinMs", Math.min(min, connectMillis));
+                } catch (JSONException ignored) {
+                }
+            }
+            next.put(item);
+        }
+        prefs.edit().putString(KEY_DESTINATIONS, next.toString()).apply();
+    }
+
     public static void recordEngineStats(Context context, long[] stats) {
         if (context == null || stats == null || stats.length < 4) return;
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
