@@ -55,9 +55,8 @@ final class LocalSocks5Server implements Closeable {
 
     synchronized int start() throws IOException {
         if (running.get()) return port;
-        if (udpBindAddress == null || udpBindAddress.isAnyLocalAddress()
-                || udpBindAddress.isLoopbackAddress()) {
-            throw new IOException("لا يوجد عنوان IPv4 محلي صالح لوسيط UDP.");
+        if (udpBindAddress == null) {
+            throw new IOException("عنوان ربط وسيط UDP غير صالح.");
         }
         listener = new ServerSocket();
         listener.setReuseAddress(true);
