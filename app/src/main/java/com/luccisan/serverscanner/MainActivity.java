@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
         row.addView(txt("●",12,BLUE,true));
         row.addView(txt("  حالة محرك المراقبة",14,SILVER,true),new LinearLayout.LayoutParams(0,-2,1));
         TextView badge=txt("وضع التشخيص",10,BLUE,true); badge.setPadding(dp(8),dp(5),dp(8),dp(5)); badge.setBackground(shape(0xFF10264A,BLUE,1,18)); row.addView(badge); c.addView(row);
-        TextView d=txt("الرصد التلقائي يعمل على استعلامات DNS الخاصة بـ OPBR فقط. يلزم تحقق إضافي قبل اعتبار أي عنوان خادم مباراة.",12,MUTED,false);
+        TextView d=txt("المحرك يمرّر اتصالات IPv4 الخاصة بـ OPBR عبر Hev باستخدام TCP وUDP. لم يُفعّل الحجب أو اختيار الخوادم.",12,MUTED,false);
         LinearLayout.LayoutParams p=lp(-1,-2); p.topMargin=dp(8); c.addView(d,p); return c;
     }
 
@@ -282,18 +282,18 @@ public class MainActivity extends Activity {
     private View discoveryCard() {
         LinearLayout c = card();
         c.setPadding(dp(15), dp(15), dp(15), dp(15));
-        c.addView(txt("الاكتشاف التلقائي لنطاقات OPBR", 17, SILVER, true));
-        TextView intro = txt("يراقب LUCCI استعلامات DNS التي يصدرها تطبيق OPBR فقط، ثم يسجل أسماء النطاقات وعناوين IPv4 التي تعود بها الإجابات.", 12, MUTED, false);
+        c.addView(txt("اكتشاف وجهات اتصال OPBR", 17, SILVER, true));
+        TextView intro = txt("يمرّر LUCCI اتصالات IPv4 الخاصة باللعبة عبر محرك Hev (TCP وUDP)، ويسجل عناوين IP والمنافذ التي تمر عبر وسيط SOCKS5 المحلي، مع ربط إجابات DNS بالنطاقات عند توفرها.", 12, MUTED, false);
         LinearLayout.LayoutParams ip = lp(-1, -2); ip.topMargin = dp(7); c.addView(intro, ip);
 
-        TextView safety = txt("وضع مراقبة فقط: لا يوجد حجب أو تغيير لمسار اتصالات المباراة. تُعرض العناوين ذات اتصال TCP/443 الأسرع أولاً، وهذا لا يغيّر اختيار خادم اللعبة.", 11, 0xFF9FC2FF, false);
+        TextView safety = txt("وضع تمرير دون حجب: لا يتم منع أي خادم أو إجبار اللعبة على اختيار عنوان معين. IPv6 يبقى خارج النفق في هذه المرحلة؛ لذلك لا نعتبر الاكتشاف مكتملاً قبل اختبار المسارين.", 11, 0xFF9FC2FF, false);
         safety.setPadding(dp(10), dp(9), dp(10), dp(9));
         safety.setBackground(shape(0xFF0C1B33, 0xFF244B82, 1, 10));
         LinearLayout.LayoutParams sp = lp(-1, -2); sp.topMargin = dp(10); c.addView(safety, sp);
 
         LinearLayout actions = new LinearLayout(this); actions.setGravity(Gravity.CENTER_VERTICAL);
-        Button start = button("بدء المراقبة", true);
-        Button stop = button("إيقاف", false);
+        Button start = button("تشغيل محرك VPN", true);
+        Button stop = button("إيقاف المحرك", false);
         actions.addView(start, new LinearLayout.LayoutParams(0, dp(46), 1f));
         View gap = new View(this); actions.addView(gap, new LinearLayout.LayoutParams(dp(8), 1));
         actions.addView(stop, new LinearLayout.LayoutParams(0, dp(46), 1f));
@@ -304,7 +304,7 @@ public class MainActivity extends Activity {
                     .setAction(DnsMonitorVpnService.ACTION_STOP);
             try {
                 startService(stopIntent);
-                discoverySummary.setText("جارٍ إيقاف المراقبة وإغلاق واجهة VPN…");
+                discoverySummary.setText("جارٍ إيقاف محرك VPN وإغلاق واجهة TUN…");
                 discoverySummary.setTextColor(0xFFE8B66A);
                 stop.setEnabled(false);
                 stop.setText("جارٍ الإيقاف…");
@@ -312,14 +312,14 @@ public class MainActivity extends Activity {
                     if (!isFinishing() && !isDestroyed()) {
                         refreshDiscoveryCard();
                         stop.setEnabled(true);
-                        stop.setText("إيقاف");
+                        stop.setText("إيقاف المحرك");
                     }
-                }, 700);
+                }, 900);
             } catch (Exception error) {
                 discoverySummary.setText("تعذر إرسال أمر الإيقاف: " + error.getMessage());
                 discoverySummary.setTextColor(0xFFE8B66A);
                 stop.setEnabled(true);
-                stop.setText("إيقاف");
+                stop.setText("إيقاف المحرك");
             }
         });
 
@@ -327,11 +327,11 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rp = lp(-1, 40); rp.topMargin = dp(8); c.addView(refresh, rp);
         refresh.setOnClickListener(v -> refreshDiscoveryCard());
 
-        discoverySummary = txt("المراقبة متوقفة", 12, BLUE, true);
+        discoverySummary = txt("محرك VPN متوقف", 12, BLUE, true);
         LinearLayout.LayoutParams dsp = lp(-1, -2); dsp.topMargin = dp(12); c.addView(discoverySummary, dsp);
         discoveryRows = new LinearLayout(this); discoveryRows.setOrientation(1);
         LinearLayout.LayoutParams drp = lp(-1, -2); drp.topMargin = dp(7); c.addView(discoveryRows, drp);
-        TextView limitation = txt("ملاحظة: DNS يكشف النطاقات التي تطلبها اللعبة فقط. اختبار TCP/443 مؤشر وصول تقريبي وليس Ping المباراة، ولا يثبت أن العنوان خادم مباراة. لذلك لا يحجب التطبيق أي عنوان تلقائياً.", 10, 0xFFE8B66A, false);
+        TextView limitation = txt("العنوان والمنفذ المرصودان يثبتان أن اتصالاً مرّ عبر النفق، لكنهما لا يثبتان وحدهما أن الوجهة خادم مباراة. اختبار TCP/443 ليس Ping اللعبة ولا يقيس فقد الحزم. لن نفعّل الحجب قبل تحديد خوادم المباراة وقياس استقرارها.", 10, 0xFFE8B66A, false);
         LinearLayout.LayoutParams np = lp(-1, -2); np.topMargin = dp(10); c.addView(limitation, np);
         refreshDiscoveryCard();
         return c;
@@ -351,7 +351,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
         else startService(service);
         if (discoverySummary != null) {
-            discoverySummary.setText("تم إرسال طلب بدء خدمة المراقبة. اضغط «تحديث النتائج» للتحقق من حالتها.");
+            discoverySummary.setText("تم إرسال طلب تشغيل محرك VPN. اضغط «تحديث النتائج» للتحقق من حالة تمرير الاتصالات.");
         }
     }
 
@@ -366,20 +366,67 @@ public class MainActivity extends Activity {
 
     private void refreshDiscoveryCard() {
         if (discoverySummary == null || discoveryRows == null) return;
-        JSONArray entries = ObservedEndpointStore.getEndpoints(this);
+        JSONArray dnsEntries = ObservedEndpointStore.getEndpoints(this);
+        JSONArray trafficEntries = ObservedTrafficStore.getDestinations(this);
         boolean running = ObservedEndpointStore.isRunning(this);
         discoverySummary.setText((running ? "● " : "○ ") + ObservedEndpointStore.getStatus(this)
-                + "\nالعناوين المرصودة: " + entries.length());
+                + "\nوجهات فعلية: " + trafficEntries.length()
+                + "  •  سجلات DNS: " + dnsEntries.length());
         discoverySummary.setTextColor(running ? BLUE : MUTED);
         discoveryRows.removeAllViews();
-        if (entries.length() == 0) {
-            TextView empty = txt("لا توجد نتائج بعد. ابدأ المراقبة ثم افتح OPBR واترك اللعبة تجري طلبات الشبكة.", 11, MUTED, false);
-            discoveryRows.addView(empty);
+
+        TextView trafficTitle = txt("وجهات الاتصال الفعلية عبر TCP/UDP", 13, SILVER, true);
+        discoveryRows.addView(trafficTitle);
+        if (trafficEntries.length() == 0) {
+            TextView emptyTraffic = txt("لا توجد وجهات مسجلة بعد. شغّل المحرك ثم افتح OPBR ونفّذ نشاطاً عادياً داخل اللعبة.", 11, MUTED, false);
+            LinearLayout.LayoutParams ep = lp(-1, -2); ep.topMargin = dp(5); discoveryRows.addView(emptyTraffic, ep);
+        } else {
+            List<JSONObject> destinations = new ArrayList<>();
+            for (int i = 0; i < trafficEntries.length(); i++) {
+                JSONObject item = trafficEntries.optJSONObject(i);
+                if (item != null) destinations.add(item);
+            }
+            Collections.sort(destinations, (a, b) ->
+                    Long.compare(b.optLong("lastSeen", 0), a.optLong("lastSeen", 0)));
+            int count = Math.min(destinations.size(), 12);
+            for (int i = 0; i < count; i++) {
+                JSONObject item = destinations.get(i);
+                String address = item.optString("address", "—");
+                String displayAddress = address.contains(":") ? "[" + address + "]" : address;
+                String protocol = item.optString("protocol", "?");
+                int port = item.optInt("port", 0);
+                TextView endpoint = txt(protocol + "  " + displayAddress + ":" + port,
+                        12, SILVER, true);
+                endpoint.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                LinearLayout.LayoutParams p = lp(-1, -2);
+                p.topMargin = dp(7);
+                discoveryRows.addView(endpoint, p);
+                TextView history = txt("مرات الرصد: " + item.optInt("observations", 1)
+                        + "  •  جلسات الظهور: " + item.optInt("sessionsSeen", 1),
+                        10, MUTED, false);
+                LinearLayout.LayoutParams hp = lp(-1, -2); hp.topMargin = dp(2);
+                discoveryRows.addView(history, hp);
+            }
+        }
+
+        View divider = new View(this);
+        divider.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams dividerParams = lp(-1, 1);
+        dividerParams.topMargin = dp(12);
+        dividerParams.bottomMargin = dp(10);
+        discoveryRows.addView(divider, dividerParams);
+
+        TextView dnsTitle = txt("النطاقات المرتبطة بإجابات DNS", 13, SILVER, true);
+        discoveryRows.addView(dnsTitle);
+        if (dnsEntries.length() == 0) {
+            TextView emptyDns = txt("لم تُلتقط إجابات DNS بعد؛ قد تستخدم اللعبة عناوين مخزنة مؤقتاً أو طريقة حل أخرى.", 11, MUTED, false);
+            LinearLayout.LayoutParams p = lp(-1, -2); p.topMargin = dp(5); discoveryRows.addView(emptyDns, p);
             return;
         }
+
         List<JSONObject> ranked = new ArrayList<>();
-        for (int i = 0; i < entries.length(); i++) {
-            JSONObject candidate = entries.optJSONObject(i);
+        for (int i = 0; i < dnsEntries.length(); i++) {
+            JSONObject candidate = dnsEntries.optJSONObject(i);
             if (candidate != null) ranked.add(candidate);
         }
         Collections.sort(ranked, Comparator.comparingLong(item -> {
@@ -387,7 +434,7 @@ public class MainActivity extends Activity {
             if (!item.optBoolean("tcpReachable", false)) return Long.MAX_VALUE - 1;
             return item.optLong("tcpMillis", Long.MAX_VALUE - 2);
         }));
-        int shown = Math.min(ranked.size(), 12);
+        int shown = Math.min(ranked.size(), 10);
         for (int i = 0; i < shown; i++) {
             JSONObject item = ranked.get(i);
             String domain = item.optString("domain", "unknown");
@@ -404,15 +451,14 @@ public class MainActivity extends Activity {
             historyParams.topMargin = dp(2);
             row.addView(history, historyParams);
             if (item.optBoolean("tcpTested", false)) {
-                String quality = item.optString("quality", "غير محدد");
                 String timing = item.optBoolean("tcpReachable", false)
                         ? "  •  TCP/443: " + item.optLong("tcpMillis", -1) + " ms"
                         : "  •  TCP/443 غير متاح";
-                TextView q = txt("التقييم التقريبي: " + quality + timing, 10,
+                TextView q = txt("اختبار تشخيصي:" + timing, 10,
                         item.optBoolean("tcpReachable", false) ? 0xFF8FB7FF : 0xFFE8B66A, false);
                 LinearLayout.LayoutParams qp = lp(-1, -2); qp.topMargin = dp(3); row.addView(q, qp);
             } else {
-                TextView pending = txt("اختبار اتصال TCP/443 قيد الانتظار…", 10, MUTED, false);
+                TextView pending = txt("اختبار TCP/443 قيد الانتظار…", 10, MUTED, false);
                 LinearLayout.LayoutParams pp = lp(-1, -2); pp.topMargin = dp(3); row.addView(pending, pp);
             }
             LinearLayout.LayoutParams p = lp(-1, -2); p.topMargin = dp(8); discoveryRows.addView(row, p);
@@ -455,8 +501,8 @@ public class MainActivity extends Activity {
 
     private View noteCard() {
         LinearLayout c=card(); c.setPadding(dp(14),dp(13),dp(14),dp(13));
-        c.addView(txt("حدود النسخة الحالية",13,SILVER,true));
-        TextView b=txt("تلتقط هذه النسخة استعلامات DNS الخاصة بـ OPBR وتختبر اتصال TCP/443 بصورة تشخيصية فقط. لا تلتقط حمولة المباراة أو حركة UDP/TCP كاملة، ولا تقيس فقد الحزم أو Ping اللعبة، ولا تحجب أو تغيّر اختيار الخادم.",11,MUTED,false);
+        c.addView(txt("حدود محرك VPN الحالية",13,SILVER,true));
+        TextView b=txt("المحرك يمرّر TCP وUDP الخاصين بـ OPBR عبر Hev ووسيط SOCKS5 محلي، ويعرض الوجهات المرصودة وإجابات DNS. التنفيذ الحالي يوجه IPv4 فقط؛ IPv6 يواصل استخدام مساره الطبيعي خارج النفق. لم يُفعّل تصنيف خوادم المباراة أو قياس Ping المباراة أو حجب أي عنوان. يجب اختبار الاتصال على الهاتف قبل اعتبار المحرك مستقراً.",11,MUTED,false);
         LinearLayout.LayoutParams p=lp(-1,-2); p.topMargin=dp(6); c.addView(b,p); return c;
     }
 
