@@ -3,6 +3,11 @@ plugins {
 }
 
 android {
+    buildFeatures {
+        aidl true
+        buildConfig true
+    }
+
     namespace 'com.luccisan.serverscanner'
     compileSdk 35
 
