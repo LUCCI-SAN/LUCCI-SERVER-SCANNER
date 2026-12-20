@@ -80,6 +80,27 @@ public final class ObservedTrafficStore {
                 .putLong("last_observed", now).apply();
     }
 
+
+    public static void recordEngineStats(Context context, long[] stats) {
+        if (context == null || stats == null || stats.length < 4) return;
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putLong("tx_packets", stats[0])
+                .putLong("tx_bytes", stats[1])
+                .putLong("rx_packets", stats[2])
+                .putLong("rx_bytes", stats[3])
+                .apply();
+    }
+
+    public static long[] getEngineStats(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return new long[]{
+                prefs.getLong("tx_packets", 0),
+                prefs.getLong("tx_bytes", 0),
+                prefs.getLong("rx_packets", 0),
+                prefs.getLong("rx_bytes", 0)
+        };
+    }
+
     public static JSONArray getDestinations(Context context) {
         String raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY_DESTINATIONS, "[]");
