@@ -218,7 +218,8 @@ final class LocalSocks5Server implements Closeable {
         activeUdp.add(relay);
         Map<InetSocketAddress, InetSocketAddress> sessionPeers = new ConcurrentHashMap<>();
         Map<Integer, String> sessionDns = new ConcurrentHashMap<>();
-        byte[] addressBytes = udpBindAddress.getAddress();
+        // Bind on all interfaces, but advertise a reachable loopback address to Hev.
+        byte[] addressBytes = InetAddress.getByName("127.0.0.1").getAddress();
         writeUdpAssociateReply(controlOutput, addressBytes, relay.getLocalPort());
 
         Thread udpThread = new Thread(
