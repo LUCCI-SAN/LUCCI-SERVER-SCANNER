@@ -38,8 +38,6 @@ final class LocalSocks5Server implements Closeable {
     private final Observer observer;
     private final InetAddress udpBindAddress;
     private final AtomicBoolean running = new AtomicBoolean(false);
-    private final Map<InetSocketAddress, InetSocketAddress> udpPeers = new ConcurrentHashMap<>();
-    private final Map<Integer, String> pendingDns = new ConcurrentHashMap<>();
     private final java.util.Set<Socket> activeTcp = ConcurrentHashMap.newKeySet();
     private final java.util.Set<DatagramSocket> activeUdp = ConcurrentHashMap.newKeySet();
 
@@ -78,6 +76,10 @@ final class LocalSocks5Server implements Closeable {
 
     int getPort() {
         return port;
+    }
+
+    boolean isRunning() {
+        return running.get() && listener != null && !listener.isClosed();
     }
 
     private void acceptLoop() {
@@ -144,6 +146,7 @@ final class LocalSocks5Server implements Closeable {
                                   Target target) throws IOException {
         Socket remote = new Socket();
         try {
+            activeTcp.add(remote);
             if (!vpn.protect(remote)) throw new IOException("تعذرت حماية اتصال TCP من حلقة VPN.");
             InetAddress address = resolveAddress(target.host, false);
             observer.onDestination(address.getHostAddress(), target.port, "TCP");
@@ -155,6 +158,8 @@ final class LocalSocks5Server implements Closeable {
         } catch (IOException error) {
             try { writeReply(clientOutput, 5); } catch (IOException ignored) {}
             try { remote.close(); } catch (IOException ignored) {}
+        } finally {
+            activeTcp.remove(remote);
         }
     }
 
@@ -207,10 +212,13 @@ final class LocalSocks5Server implements Closeable {
         }
         relay.setSoTimeout(1000);
         activeUdp.add(relay);
+        Map<InetSocketAddress, InetSocketAddress> sessionPeers = new ConcurrentHashMap<>();
+        Map<Integer, String> sessionDns = new ConcurrentHashMap<>();
         byte[] addressBytes = udpBindAddress.getAddress();
         writeUdpAssociateReply(controlOutput, addressBytes, relay.getLocalPort());
 
-        Thread udpThread = new Thread(() -> runUdpRelay(relay), "LucciSocksUdp");
+        Thread udpThread = new Thread(
+                () -> runUdpRelay(relay, sessionPeers, sessionDns), "LucciSocksUdp");
         udpThread.setDaemon(true);
         udpThread.start();
 
@@ -226,15 +234,17 @@ final class LocalSocks5Server implements Closeable {
         } finally {
             relay.close();
             activeUdp.remove(relay);
-            udpPeers.clear();
-            pendingDns.clear();
+            sessionPeers.clear();
+            sessionDns.clear();
             try { udpThread.join(1200); } catch (InterruptedException error) {
                 Thread.currentThread().interrupt();
             }
         }
     }
 
-    private void runUdpRelay(DatagramSocket relay) {
+    private void runUdpRelay(DatagramSocket relay,
+                              Map<InetSocketAddress, InetSocketAddress> sessionPeers,
+                              Map<Integer, String> sessionDns) {
         byte[] buffer = new byte[MAX_DATAGRAM];
         while (running.get() && !relay.isClosed()) {
             DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
@@ -245,9 +255,9 @@ final class LocalSocks5Server implements Closeable {
                 System.arraycopy(packet.getData(), packet.getOffset(), data, 0, packet.getLength());
 
                 if (isLocalPeer(packet.getAddress())) {
-                    forwardClientDatagram(relay, source, data);
+                    forwardClientDatagram(relay, source, data, sessionPeers, sessionDns);
                 } else {
-                    forwardRemoteDatagram(relay, source, data);
+                    forwardRemoteDatagram(relay, source, data, sessionPeers, sessionDns);
                 }
             } catch (SocketTimeoutException ignored) {
             } catch (IOException error) {
@@ -263,7 +273,9 @@ final class LocalSocks5Server implements Closeable {
     }
 
     private void forwardClientDatagram(DatagramSocket relay, InetSocketAddress client,
-                                       byte[] packet) throws IOException {
+                                       byte[] packet,
+                                       Map<InetSocketAddress, InetSocketAddress> sessionPeers,
+                                       Map<Integer, String> sessionDns) throws IOException {
         if (packet.length < 10 || packet[0] != 0 || packet[1] != 0 || packet[2] != 0) return;
         int type = packet[3] & 0xFF;
         int offset = 4;
@@ -304,12 +316,12 @@ final class LocalSocks5Server implements Closeable {
         }
         observer.onDestination(targetAddress.getHostAddress(), targetPort, "UDP");
         InetSocketAddress target = new InetSocketAddress(targetAddress, targetPort);
-        udpPeers.put(target, client);
+        sessionPeers.put(target, client);
 
         if (targetPort == 53 && DnsPacketInspector.isQuery(payload)) {
             String domain = DnsPacketInspector.questionName(payload);
             int id = DnsPacketInspector.transactionId(payload);
-            if (domain != null && id >= 0) pendingDns.put(id, domain);
+            if (domain != null && id >= 0) sessionDns.put(id, domain);
         }
 
         DatagramPacket outbound = new DatagramPacket(payload, payload.length,
@@ -318,13 +330,15 @@ final class LocalSocks5Server implements Closeable {
     }
 
     private void forwardRemoteDatagram(DatagramSocket relay, InetSocketAddress source,
-                                       byte[] payload) throws IOException {
-        InetSocketAddress client = udpPeers.get(source);
+                                       byte[] payload,
+                                       Map<InetSocketAddress, InetSocketAddress> sessionPeers,
+                                       Map<Integer, String> sessionDns) throws IOException {
+        InetSocketAddress client = sessionPeers.get(source);
         if (client == null) return;
 
         if (source.getPort() == 53 && DnsPacketInspector.isResponse(payload)) {
             int id = DnsPacketInspector.transactionId(payload);
-            String domain = pendingDns.remove(id);
+            String domain = sessionDns.remove(id);
             if (domain != null) {
                 for (String address : DnsPacketInspector.responseAddresses(payload)) {
                     observer.onDnsResolved(domain, address);
