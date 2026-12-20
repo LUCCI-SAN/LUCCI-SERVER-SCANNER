@@ -125,6 +125,12 @@ public class DnsMonitorVpnService extends VpnService {
                 }
 
                 @Override
+                public void onTcpConnected(String address, int port, long connectMillis) {
+                    ObservedTrafficStore.recordTcpConnect(
+                            DnsMonitorVpnService.this, address, port, connectMillis);
+                }
+
+                @Override
                 public void onDnsResolved(String domain, String address) {
                     ObservedEndpointStore.record(DnsMonitorVpnService.this, domain, address);
                     probeEndpoint(address);
