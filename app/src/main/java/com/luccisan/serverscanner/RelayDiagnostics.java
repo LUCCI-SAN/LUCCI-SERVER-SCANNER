@@ -39,7 +39,8 @@ public final class RelayDiagnostics {
     public static final int UDP_RESOLVE_FAILURES = 21;
     public static final int UDP_DNS_QUERIES = 22;
     public static final int UDP_REPLY_FORWARDED = 23;
-    private static final int COUNT = 24;
+    public static final int UDP_ASSOC_FAILURES = 24;
+    private static final int COUNT = 25;
 
     private static final String PREFS = "lucci_relay_diagnostics";
     private static final String EVENTS = "events";
@@ -53,7 +54,7 @@ public final class RelayDiagnostics {
             "udp_server_to_game_packets", "udp_server_to_game_bytes",
             "udp_unmatched_responses", "udp_send_failures", "udp_reply_failures",
             "udp_malformed", "udp_resolve_failures", "udp_dns_queries",
-            "udp_reply_forwarded"
+            "udp_reply_forwarded", "udp_assoc_failures"
     };
     private static final AtomicLong[] COUNTERS = new AtomicLong[COUNT];
 
