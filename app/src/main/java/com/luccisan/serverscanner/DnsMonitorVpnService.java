@@ -71,7 +71,7 @@ public class DnsMonitorVpnService extends VpnService {
                 ObservedTrafficStore.recordEngineStats(DnsMonitorVpnService.this, HevTunnel.stats());
             } catch (Throwable ignored) {
             }
-            watchdogHandler.postDelayed(this, 1500);
+            watchdogHandler.postDelayed(this, 500);
         }
     };
 
@@ -182,7 +182,7 @@ public class DnsMonitorVpnService extends VpnService {
             running = true;
             ObservedEndpointStore.setState(this, true,
                     "محرك VPN يعمل: تمرير TCP/UDP لـ OPBR عبر Hev دون حجب الخوادم. IPv4 فقط حالياً.");
-            watchdogHandler.postDelayed(engineWatchdog, 1500);
+            watchdogHandler.postDelayed(engineWatchdog, 500);
         } catch (PackageManager.NameNotFoundException error) {
             if (pendingSocks != null) pendingSocks.close();
             fail("لم يتم العثور على OPBR بهذا المعرّف على الجهاز.");
@@ -199,11 +199,21 @@ public class DnsMonitorVpnService extends VpnService {
         try {
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override
+                public void onAvailable(Network network) {
+                    if (network != null && underlyingNetwork != null
+                            && !network.equals(underlyingNetwork)
+                            && (running || vpnInterface != null)) {
+                        watchdogHandler.post(() -> fail(
+                                "تغيرت الشبكة الأساسية؛ أُغلق النفق لتجنب استخدام عنوان محلي قديم."));
+                    }
+                }
+
+                @Override
                 public void onLost(Network network) {
                     if (network != null && network.equals(underlyingNetwork)
                             && (running || vpnInterface != null)) {
                         watchdogHandler.post(() -> fail(
-                                "تغير اتصال الإنترنت الأساسي؛ أُغلق النفق لتجنب توجيه OPBR إلى عنوان شبكة قديم."));
+                                "فُقد اتصال الإنترنت الأساسي؛ أُغلق النفق لإعادة OPBR إلى المسار الطبيعي."));
                     }
                 }
             };
