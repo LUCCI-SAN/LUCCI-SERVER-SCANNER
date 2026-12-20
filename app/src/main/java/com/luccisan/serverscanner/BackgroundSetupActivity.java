@@ -45,11 +45,11 @@ public class BackgroundSetupActivity extends Activity {
         scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
 
         ImageView art=new ImageView(this);
-        art.setImageResource(R.drawable.lucci_portrait);
-        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        art.setImageResource(R.drawable.lucci_brand);
+        art.setScaleType(ImageView.ScaleType.FIT_CENTER);
         art.setBackground(box(0xFF101D35,BLUE));
         art.setClipToOutline(true);
-        page.addView(art,lp(-1,174));
+        page.addView(art,lp(-1,280));
 
         TextView brand=text("LUCCI SERVER SCANNER",20,SILVER,true);
         LinearLayout.LayoutParams bp=lp(-1,-2); bp.topMargin=dp(14); page.addView(brand,bp);
