@@ -46,6 +46,9 @@ public class DnsMonitorVpnService extends VpnService {
     private ParcelFileDescriptor vpnInterface;
     private LocalSocks5Server socksServer;
     private File hevConfig;
+    private ConnectivityManager connectivityManager;
+    private Network underlyingNetwork;
+    private ConnectivityManager.NetworkCallback networkCallback;
     private ExecutorService probeExecutor;
     private final Set<String> probedIps = ConcurrentHashMap.newKeySet();
     private final Handler watchdogHandler = new Handler(Looper.getMainLooper());
@@ -63,6 +66,10 @@ public class DnsMonitorVpnService extends VpnService {
             if (!healthy) {
                 fail("توقف أحد مكونات محرك VPN؛ أُغلقت واجهة VPN لإعادة اتصال OPBR إلى مساره الطبيعي.");
                 return;
+            }
+            try {
+                ObservedTrafficStore.recordEngineStats(DnsMonitorVpnService.this, HevTunnel.stats());
+            } catch (Throwable ignored) {
             }
             watchdogHandler.postDelayed(this, 1500);
         }
@@ -143,6 +150,9 @@ public class DnsMonitorVpnService extends VpnService {
             if (vpnInterface == null) {
                 throw new IOException("تعذر إنشاء واجهة VPN. لم يبدأ توجيه حركة اللعبة.");
             }
+            connectivityManager = connectivity;
+            underlyingNetwork = underlying;
+            registerNetworkWatcher(connectivity, underlying);
 
             if (!HevTunnel.start(config, vpnInterface)) {
                 throw new IOException("تعذر تشغيل محرك Hev tun2socks.");
@@ -180,6 +190,26 @@ public class DnsMonitorVpnService extends VpnService {
             if (pendingSocks != null) pendingSocks.close();
             fail("تعذر بدء محرك VPN: "
                     + (error.getMessage() == null ? "خطأ غير معروف" : error.getMessage()));
+        }
+    }
+
+
+    private void registerNetworkWatcher(ConnectivityManager manager, Network current) {
+        if (manager == null || current == null || networkCallback != null) return;
+        try {
+            networkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onLost(Network network) {
+                    if (network != null && network.equals(underlyingNetwork)
+                            && (running || vpnInterface != null)) {
+                        watchdogHandler.post(() -> fail(
+                                "تغير اتصال الإنترنت الأساسي؛ أُغلق النفق لتجنب توجيه OPBR إلى عنوان شبكة قديم."));
+                    }
+                }
+            };
+            manager.registerDefaultNetworkCallback(networkCallback);
+        } catch (Exception error) {
+            networkCallback = null;
         }
     }
 
@@ -291,6 +321,13 @@ public class DnsMonitorVpnService extends VpnService {
 
     private void stopEngineResources() {
         watchdogHandler.removeCallbacks(engineWatchdog);
+        if (connectivityManager != null && networkCallback != null) {
+            try { connectivityManager.unregisterNetworkCallback(networkCallback); }
+            catch (Exception ignored) {}
+        }
+        networkCallback = null;
+        connectivityManager = null;
+        underlyingNetwork = null;
         try { HevTunnel.stop(); } catch (Throwable ignored) {}
         if (socksServer != null) {
             socksServer.close();
