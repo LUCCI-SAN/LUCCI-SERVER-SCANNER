@@ -369,9 +369,16 @@ public class MainActivity extends Activity {
         JSONArray dnsEntries = ObservedEndpointStore.getEndpoints(this);
         JSONArray trafficEntries = ObservedTrafficStore.getDestinations(this);
         boolean running = ObservedEndpointStore.isRunning(this);
+        long[] engineStats = ObservedTrafficStore.getEngineStats(this);
+        long txBytes = engineStats.length > 1 ? engineStats[1] : 0;
+        long rxBytes = engineStats.length > 3 ? engineStats[3] : 0;
+        long txPackets = engineStats.length > 0 ? engineStats[0] : 0;
+        long rxPackets = engineStats.length > 2 ? engineStats[2] : 0;
         discoverySummary.setText((running ? "● " : "○ ") + ObservedEndpointStore.getStatus(this)
                 + "\nوجهات فعلية: " + trafficEntries.length()
-                + "  •  سجلات DNS: " + dnsEntries.length());
+                + "  •  سجلات DNS: " + dnsEntries.length()
+                + "\nعبر النفق: ↑ " + txPackets + " حزمة / " + (txBytes / 1024) + " KB"
+                + "   ↓ " + rxPackets + " حزمة / " + (rxBytes / 1024) + " KB");
         discoverySummary.setTextColor(running ? BLUE : MUTED);
         discoveryRows.removeAllViews();
 
