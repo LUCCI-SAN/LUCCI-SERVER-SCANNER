@@ -65,6 +65,29 @@ public class MainActivity extends Activity {
         Window w=getWindow(); w.setStatusBarColor(BG); w.setNavigationBarColor(BG);
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener);
         buildScreen();
+        requestNotificationPermission();
+    }
+
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
+                    6204);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 6204) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                android.widget.Toast.makeText(this, "تم تفعيل إذن إشعارات LUCCI.", android.widget.Toast.LENGTH_SHORT).show();
+            } else {
+                android.widget.Toast.makeText(this, "الإشعارات غير مفعلة. يمكنك السماح بها من إعدادات التطبيق.", android.widget.Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private void buildScreen() {
