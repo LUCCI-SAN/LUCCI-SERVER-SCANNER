@@ -117,7 +117,11 @@ public class DnsMonitorVpnService extends VpnService {
                 dnsServers.add(InetAddress.getByName("8.8.8.8"));
             }
 
-            pendingSocks = new LocalSocks5Server(this, localIpv4,
+            // Hev runs on the same device. Bind the SOCKS UDP relay on all local
+            // interfaces, then advertise loopback to Hev so its relay packets do
+            // not get routed back into the VPN's default IPv4 route.
+            pendingSocks = new LocalSocks5Server(this,
+                    InetAddress.getByName("0.0.0.0"),
                     new LocalSocks5Server.Observer() {
                 @Override
                 public void onDestination(String address, int port, String protocol) {
@@ -293,6 +297,7 @@ public class DnsMonitorVpnService extends VpnService {
                 + "socks5:\n"
                 + "  port: " + socksPort + "\n"
                 + "  address: 127.0.0.1\n"
+                + "  udp-address: 127.0.0.1\n"
                 + "  domain-address-type: unspec\n"
                 + "  udp: 'udp'\n"
                 + "misc:\n"
