@@ -413,6 +413,21 @@ public class MainActivity extends Activity {
                         10, MUTED, false);
                 LinearLayout.LayoutParams hp = lp(-1, -2); hp.topMargin = dp(2);
                 discoveryRows.addView(history, hp);
+                if ("TCP".equals(protocol) && item.optInt("tcpConnectCount", 0) > 0) {
+                    String timing = "زمن إنشاء اتصال TCP — آخر: "
+                            + item.optLong("tcpConnectLastMs", -1) + " ms"
+                            + "  •  متوسط: " + item.optLong("tcpConnectAverageMs", -1) + " ms"
+                            + "  •  أفضل: " + item.optLong("tcpConnectMinMs", -1) + " ms";
+                    TextView tcpTiming = txt(timing, 10, 0xFF8FB7FF, false);
+                    LinearLayout.LayoutParams tp = lp(-1, -2);
+                    tp.topMargin = dp(3);
+                    discoveryRows.addView(tcpTiming, tp);
+                } else if ("UDP_RX".equals(protocol)) {
+                    TextView udpReturn = txt("تم رصد رد UDP من هذه الوجهة؛ هذا لا يمثل Ping المباراة.", 10, MUTED, false);
+                    LinearLayout.LayoutParams up = lp(-1, -2);
+                    up.topMargin = dp(3);
+                    discoveryRows.addView(udpReturn, up);
+                }
             }
         }
 
