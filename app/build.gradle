@@ -13,10 +13,12 @@ android {
 
     defaultConfig {
         applicationId 'com.luccisan.serverscanner'
-        minSdk 24
+        // Hev Socks5 Tunnel 2.21.0 declares Android 10 (API 29) as its minimum.
+        // Keep this aligned with the native dependency; do not override its manifest.
+        minSdk 29
         targetSdk 34
-        versionCode 4
-        versionName '0.4.0'
+        versionCode 5
+        versionName '0.5.0'
     }
 
     compileOptions {
