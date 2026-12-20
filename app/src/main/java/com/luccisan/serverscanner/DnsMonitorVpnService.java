@@ -70,6 +70,7 @@ public class DnsMonitorVpnService extends VpnService {
             }
             try {
                 ObservedTrafficStore.recordEngineStats(DnsMonitorVpnService.this, HevTunnel.stats());
+            RelayDiagnostics.flush(DnsMonitorVpnService.this);
             } catch (Throwable ignored) {
             }
             watchdogHandler.postDelayed(this, 500);
@@ -120,6 +121,7 @@ public class DnsMonitorVpnService extends VpnService {
             // Hev runs on the same device. Bind the SOCKS UDP relay on all local
             // interfaces, then advertise loopback to Hev so its relay packets do
             // not get routed back into the VPN's default IPv4 route.
+            RelayDiagnostics.beginSession(this);
             pendingSocks = new LocalSocks5Server(this,
                     InetAddress.getByName("0.0.0.0"),
                     new LocalSocks5Server.Observer() {

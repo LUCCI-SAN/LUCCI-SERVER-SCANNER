@@ -382,6 +382,69 @@ public class MainActivity extends Activity {
         discoverySummary.setTextColor(running ? BLUE : MUTED);
         discoveryRows.removeAllViews();
 
+        long[] relay = RelayDiagnostics.snapshot(this);
+        TextView relayTitle = txt("تشخيص مرور البيانات عبر SOCKS5", 13, SILVER, true);
+        discoveryRows.addView(relayTitle);
+        String relaySummary =
+                "جلسات SOCKS: " + relay[RelayDiagnostics.SOCKS_ACCEPTS]
+                + " • تحيات ناجحة: " + relay[RelayDiagnostics.SOCKS_GREETINGS]
+                + " • طلبات: " + relay[RelayDiagnostics.SOCKS_REQUESTS]
+                + "\nTCP: محاولات " + relay[RelayDiagnostics.TCP_ATTEMPTS]
+                + " • نجح " + relay[RelayDiagnostics.TCP_SUCCESS]
+                + " • فشل " + relay[RelayDiagnostics.TCP_FAILURES]
+                + "\nبيانات TCP: من اللعبة إلى الخادم "
+                + (relay[RelayDiagnostics.TCP_GAME_TO_SERVER_BYTES] / 1024) + " KB"
+                + " • عائدة إلى اللعبة "
+                + (relay[RelayDiagnostics.TCP_SERVER_TO_GAME_BYTES] / 1024) + " KB"
+                + "\nUDP: طلبات ربط " + relay[RelayDiagnostics.UDP_ASSOC_ATTEMPTS]
+                + " • نجحت " + relay[RelayDiagnostics.UDP_ASSOC_SUCCESS]
+                + "\nUDP للخادم: " + relay[RelayDiagnostics.UDP_GAME_TO_SERVER_PACKETS]
+                + " حزمة / " + (relay[RelayDiagnostics.UDP_GAME_TO_SERVER_BYTES] / 1024) + " KB"
+                + " • ردود من الخادم: " + relay[RelayDiagnostics.UDP_SERVER_TO_GAME_PACKETS]
+                + " / " + (relay[RelayDiagnostics.UDP_SERVER_TO_GAME_BYTES] / 1024) + " KB"
+                + "\nردود غير مرتبطة: " + relay[RelayDiagnostics.UDP_UNMATCHED_RESPONSES]
+                + " • فشل إرسال: " + relay[RelayDiagnostics.UDP_SEND_FAILURES]
+                + " • فشل إعادة الرد: " + relay[RelayDiagnostics.UDP_REPLY_FAILURES]
+                + "\nحزم UDP غير صالحة: " + relay[RelayDiagnostics.UDP_MALFORMED]
+                + " • أخطاء نسخ TCP: " + relay[RelayDiagnostics.TCP_COPY_ERRORS];
+        TextView relayStats = txt(relaySummary, 10, 0xFFB9C9E4, false);
+        relayStats.setPadding(dp(10), dp(8), dp(10), dp(8));
+        relayStats.setBackground(shape(0xFF0C1B33, 0xFF244B82, 1, 10));
+        LinearLayout.LayoutParams relayParams = lp(-1, -2);
+        relayParams.topMargin = dp(7);
+        discoveryRows.addView(relayStats, relayParams);
+
+        JSONArray relayEvents = RelayDiagnostics.getEvents(this);
+        if (relayEvents.length() > 0) {
+            TextView eventsTitle = txt("آخر مراحل الاتصال والأخطاء", 11, SILVER, true);
+            LinearLayout.LayoutParams eventTitleParams = lp(-1, -2);
+            eventTitleParams.topMargin = dp(8);
+            discoveryRows.addView(eventsTitle, eventTitleParams);
+            for (int i = 0; i < Math.min(6, relayEvents.length()); i++) {
+                JSONObject event = relayEvents.optJSONObject(i);
+                if (event == null) continue;
+                String time = android.text.format.DateFormat.format(
+                        "HH:mm:ss", event.optLong("time")).toString();
+                TextView eventRow = txt(time + "  " + event.optString("message", ""),
+                        10, 0xFFE8B66A, false);
+                LinearLayout.LayoutParams eventParams = lp(-1, -2);
+                eventParams.topMargin = dp(3);
+                discoveryRows.addView(eventRow, eventParams);
+            }
+        } else {
+            TextView noEvents = txt("لم تُسجل مراحل SOCKS5 بعد؛ هذا يساعدنا على معرفة هل تصل طلبات اللعبة إلى الوسيط.", 10, MUTED, false);
+            LinearLayout.LayoutParams eventParams = lp(-1, -2);
+            eventParams.topMargin = dp(6);
+            discoveryRows.addView(noEvents, eventParams);
+        }
+
+        View relayDivider = new View(this);
+        relayDivider.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams relayDividerParams = lp(-1, 1);
+        relayDividerParams.topMargin = dp(12);
+        relayDividerParams.bottomMargin = dp(10);
+        discoveryRows.addView(relayDivider, relayDividerParams);
+
         TextView trafficTitle = txt("وجهات الاتصال الفعلية عبر TCP/UDP", 13, SILVER, true);
         discoveryRows.addView(trafficTitle);
         if (trafficEntries.length() == 0) {

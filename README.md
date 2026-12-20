@@ -13,6 +13,8 @@ Android network-diagnostics prototype for One Piece Bounty Rush (OPBR).
 - Outbound relay sockets are protected from the VPN to avoid routing loops.
 - The relay records observed destination IPs, ports and protocols, as well as DNS A/AAAA answers seen in UDP/53 responses.
 - Hev packet/byte counters are persisted and shown in the app.
+- A low-overhead SOCKS relay diagnostic panel records accepted SOCKS sessions, greeting/request stages, TCP connect successes/failures, TCP payload bytes in both directions, UDP association state, outgoing UDP packets/bytes, matched return packets/bytes, unmatched replies, malformed SOCKS datagrams, and relay errors.
+- Recent diagnostic events contain only stage transitions and failures; packet counters remain in memory and are flushed by the watchdog to avoid per-packet preference writes.
 - A watchdog checks the native tunnel and local SOCKS server. If either stops, the VPN is closed to restore the normal Android network route.
 - A default-network callback stops the tunnel on network changes so the relay does not continue using an obsolete local address.
 - Stored destination history is capped at 250 entries; DNS history is capped at 150 entries.

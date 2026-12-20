@@ -89,6 +89,7 @@ final class LocalSocks5Server implements Closeable {
                 client.setTcpNoDelay(true);
                 client.setKeepAlive(true);
                 activeTcp.add(client);
+                RelayDiagnostics.increment(RelayDiagnostics.SOCKS_ACCEPTS);
                 workers.execute(() -> handleClient(client));
             } catch (IOException error) {
                 if (running.get()) close();
@@ -106,14 +107,24 @@ final class LocalSocks5Server implements Closeable {
 
             int version = input.readUnsignedByte();
             int methodCount = input.readUnsignedByte();
-            if (version != SOCKS_VERSION || methodCount < 1 || methodCount > 32) return;
+            if (version != SOCKS_VERSION || methodCount < 1 || methodCount > 32) {
+                RelayDiagnostics.increment(RelayDiagnostics.SOCKS_BAD_HANDSHAKES);
+                RelayDiagnostics.event(vpn, "SOCKS handshake rejected: invalid version/method count");
+                return;
+            }
             byte[] methods = new byte[methodCount];
             input.readFully(methods);
             boolean noAuth = false;
             for (byte method : methods) if ((method & 0xFF) == 0) noAuth = true;
             output.write(noAuth ? new byte[]{5, 0} : new byte[]{5, (byte) 0xFF});
             output.flush();
-            if (!noAuth) return;
+            if (!noAuth) {
+                RelayDiagnostics.increment(RelayDiagnostics.SOCKS_BAD_HANDSHAKES);
+                RelayDiagnostics.event(vpn, "SOCKS handshake rejected: no supported auth method");
+                return;
+            }
+            RelayDiagnostics.increment(RelayDiagnostics.SOCKS_GREETINGS);
+            RelayDiagnostics.event(vpn, "SOCKS greeting accepted");
 
             int requestVersion = input.readUnsignedByte();
             int command = input.readUnsignedByte();
@@ -125,17 +136,23 @@ final class LocalSocks5Server implements Closeable {
             }
             Target target = readTarget(input, addressType);
             requestRead = true;
+            RelayDiagnostics.increment(RelayDiagnostics.SOCKS_REQUESTS);
+            String commandName = command == 1 ? "CONNECT" : command == 3 ? "UDP_ASSOCIATE" : "CMD_" + command;
+            RelayDiagnostics.event(vpn, "SOCKS " + commandName + " " + target.host + ":" + target.port);
 
             if (command == 1) {
                 handleTcpConnect(client, output, target);
             } else if (command == 3) {
                 handleUdpAssociate(client, input, output);
             } else {
+                RelayDiagnostics.increment(RelayDiagnostics.SOCKS_UNSUPPORTED_COMMANDS);
+                RelayDiagnostics.event(vpn, "SOCKS command rejected: unsupported command " + command);
                 writeReply(output, 7);
             }
-        } catch (IOException ignored) {
+        } catch (IOException error) {
             if (requestRead) {
-                // A failed relay is isolated to this SOCKS session.
+                RelayDiagnostics.event(vpn, "SOCKS session error: " + error.getClass().getSimpleName()
+                        + (error.getMessage() == null ? "" : " — " + error.getMessage()));
             }
         } finally {
             activeTcp.remove(client);
@@ -147,6 +164,7 @@ final class LocalSocks5Server implements Closeable {
         Socket remote = new Socket();
         try {
             activeTcp.add(remote);
+            RelayDiagnostics.increment(RelayDiagnostics.TCP_ATTEMPTS);
             if (!vpn.protect(remote)) throw new IOException("تعذرت حماية اتصال TCP من حلقة VPN.");
             InetAddress address = resolveAddress(target.host, false);
             observer.onDestination(address.getHostAddress(), target.port, "TCP");
@@ -156,10 +174,17 @@ final class LocalSocks5Server implements Closeable {
             remote.connect(new InetSocketAddress(address, target.port), 8000);
             long connectMillis = Math.max(0L,
                     (System.nanoTime() - connectStarted) / 1_000_000L);
+            RelayDiagnostics.increment(RelayDiagnostics.TCP_SUCCESS);
+            RelayDiagnostics.event(vpn, "TCP connected " + address.getHostAddress() + ":"
+                    + target.port + " in " + connectMillis + " ms");
             observer.onTcpConnected(address.getHostAddress(), target.port, connectMillis);
             writeReply(clientOutput, 0);
             relayTcp(client, remote);
         } catch (IOException error) {
+            RelayDiagnostics.increment(RelayDiagnostics.TCP_FAILURES);
+            RelayDiagnostics.event(vpn, "TCP failed " + target.host + ":" + target.port + " — "
+                    + error.getClass().getSimpleName()
+                    + (error.getMessage() == null ? "" : ": " + error.getMessage()));
             try { writeReply(clientOutput, 5); } catch (IOException ignored) {}
             try { remote.close(); } catch (IOException ignored) {}
         } finally {
@@ -194,8 +219,16 @@ final class LocalSocks5Server implements Closeable {
             while ((read = input.read(buffer)) != -1) {
                 output.write(buffer, 0, read);
                 output.flush();
+                RelayDiagnostics.add(toRemote
+                        ? RelayDiagnostics.TCP_GAME_TO_SERVER_BYTES
+                        : RelayDiagnostics.TCP_SERVER_TO_GAME_BYTES, read);
             }
         } catch (IOException ignored) {
+            if (!source.isClosed() && !destination.isClosed()) {
+                RelayDiagnostics.increment(RelayDiagnostics.TCP_COPY_ERRORS);
+                RelayDiagnostics.event(vpn, "TCP relay copy error: "
+                        + ignored.getClass().getSimpleName());
+            }
         } finally {
             try {
                 if (toRemote) destination.shutdownOutput();
@@ -206,16 +239,22 @@ final class LocalSocks5Server implements Closeable {
 
     private void handleUdpAssociate(Socket control, DataInputStream controlInput,
                                    OutputStream controlOutput) throws IOException {
+        RelayDiagnostics.increment(RelayDiagnostics.UDP_ASSOC_ATTEMPTS);
+        RelayDiagnostics.event(vpn, "UDP ASSOCIATE requested");
         DatagramSocket relay = new DatagramSocket(null);
         relay.setReuseAddress(true);
         relay.bind(new InetSocketAddress(udpBindAddress, 0));
         if (!vpn.protect(relay)) {
+            RelayDiagnostics.increment(RelayDiagnostics.UDP_ASSOC_FAILURES);
+            RelayDiagnostics.event(vpn, "UDP ASSOCIATE failed: could not protect relay socket");
             relay.close();
             writeReply(controlOutput, 1);
             return;
         }
         relay.setSoTimeout(1000);
         activeUdp.add(relay);
+        RelayDiagnostics.increment(RelayDiagnostics.UDP_ASSOC_SUCCESS);
+        RelayDiagnostics.event(vpn, "UDP ASSOCIATE relay ready on local port " + relay.getLocalPort());
         Map<InetSocketAddress, InetSocketAddress> sessionPeers = new ConcurrentHashMap<>();
         Map<Integer, String> sessionDns = new ConcurrentHashMap<>();
         // Bind on all interfaces, but advertise a reachable loopback address to Hev.
@@ -267,7 +306,17 @@ final class LocalSocks5Server implements Closeable {
             } catch (SocketTimeoutException ignored) {
             } catch (IOException error) {
                 if (!relay.isClosed() && running.get()) {
-                    // Ignore isolated malformed or transient datagrams.
+                    if (isLocalPeer(packet.getAddress())) {
+                        RelayDiagnostics.increment(RelayDiagnostics.UDP_SEND_FAILURES);
+                        RelayDiagnostics.event(vpn, "UDP outbound relay error: "
+                                + error.getClass().getSimpleName()
+                                + (error.getMessage() == null ? "" : " — " + error.getMessage()));
+                    } else {
+                        RelayDiagnostics.increment(RelayDiagnostics.UDP_REPLY_FAILURES);
+                        RelayDiagnostics.event(vpn, "UDP return relay error: "
+                                + error.getClass().getSimpleName()
+                                + (error.getMessage() == null ? "" : " — " + error.getMessage()));
+                    }
                 }
             }
         }
@@ -281,18 +330,27 @@ final class LocalSocks5Server implements Closeable {
                                        byte[] packet,
                                        Map<InetSocketAddress, InetSocketAddress> sessionPeers,
                                        Map<Integer, String> sessionDns) throws IOException {
-        if (packet.length < 10 || packet[0] != 0 || packet[1] != 0 || packet[2] != 0) return;
+        if (packet.length < 10 || packet[0] != 0 || packet[1] != 0 || packet[2] != 0) {
+            noteMalformedUdp("invalid SOCKS UDP header");
+            return;
+        }
         int type = packet[3] & 0xFF;
         int offset = 4;
         String host;
         if (type == 1) {
-            if (packet.length < offset + 4 + 2) return;
+            if (packet.length < offset + 4 + 2) {
+                noteMalformedUdp("truncated IPv4 UDP address");
+                return;
+            }
             byte[] raw = new byte[4];
             System.arraycopy(packet, offset, raw, 0, 4);
             host = InetAddress.getByAddress(raw).getHostAddress();
             offset += 4;
         } else if (type == 4) {
-            if (packet.length < offset + 16 + 2) return;
+            if (packet.length < offset + 16 + 2) {
+                noteMalformedUdp("truncated IPv6 UDP address");
+                return;
+            }
             byte[] raw = new byte[16];
             System.arraycopy(packet, offset, raw, 0, 16);
             host = InetAddress.getByAddress(raw).getHostAddress();
@@ -300,16 +358,23 @@ final class LocalSocks5Server implements Closeable {
         } else if (type == 3) {
             if (packet.length < offset + 1) return;
             int length = packet[offset++] & 0xFF;
-            if (length == 0 || packet.length < offset + length + 2) return;
+            if (length == 0 || packet.length < offset + length + 2) {
+                noteMalformedUdp("truncated domain UDP address");
+                return;
+            }
             host = new String(packet, offset, length, StandardCharsets.UTF_8);
             offset += length;
         } else {
+            noteMalformedUdp("unsupported SOCKS UDP address type");
             return;
         }
 
         int targetPort = ((packet[offset] & 0xFF) << 8) | (packet[offset + 1] & 0xFF);
         offset += 2;
-        if (targetPort < 1 || offset >= packet.length) return;
+        if (targetPort < 1 || offset >= packet.length) {
+            noteMalformedUdp("invalid UDP destination port or empty payload");
+            return;
+        }
         byte[] payload = new byte[packet.length - offset];
         System.arraycopy(packet, offset, payload, 0, payload.length);
 
@@ -317,6 +382,9 @@ final class LocalSocks5Server implements Closeable {
         try {
             targetAddress = resolveAddress(host, true);
         } catch (UnknownHostException error) {
+            RelayDiagnostics.increment(RelayDiagnostics.UDP_RESOLVE_FAILURES);
+            RelayDiagnostics.event(vpn, "UDP DNS/target resolution failed for " + host + ": "
+                    + (error.getMessage() == null ? "unknown host" : error.getMessage()));
             return;
         }
         observer.onDestination(targetAddress.getHostAddress(), targetPort, "UDP");
@@ -324,6 +392,7 @@ final class LocalSocks5Server implements Closeable {
         sessionPeers.put(target, client);
 
         if (targetPort == 53 && DnsPacketInspector.isQuery(payload)) {
+            RelayDiagnostics.increment(RelayDiagnostics.UDP_DNS_QUERIES);
             String domain = DnsPacketInspector.questionName(payload);
             int id = DnsPacketInspector.transactionId(payload);
             if (domain != null && id >= 0) sessionDns.put(id, domain);
@@ -332,6 +401,8 @@ final class LocalSocks5Server implements Closeable {
         DatagramPacket outbound = new DatagramPacket(payload, payload.length,
                 targetAddress, targetPort);
         relay.send(outbound);
+        RelayDiagnostics.increment(RelayDiagnostics.UDP_GAME_TO_SERVER_PACKETS);
+        RelayDiagnostics.add(RelayDiagnostics.UDP_GAME_TO_SERVER_BYTES, payload.length);
     }
 
     private void forwardRemoteDatagram(DatagramSocket relay, InetSocketAddress source,
@@ -339,7 +410,12 @@ final class LocalSocks5Server implements Closeable {
                                        Map<InetSocketAddress, InetSocketAddress> sessionPeers,
                                        Map<Integer, String> sessionDns) throws IOException {
         InetSocketAddress client = sessionPeers.get(source);
-        if (client == null) return;
+        if (client == null) {
+            RelayDiagnostics.increment(RelayDiagnostics.UDP_UNMATCHED_RESPONSES);
+            return;
+        }
+        RelayDiagnostics.increment(RelayDiagnostics.UDP_SERVER_TO_GAME_PACKETS);
+        RelayDiagnostics.add(RelayDiagnostics.UDP_SERVER_TO_GAME_BYTES, payload.length);
         observer.onDestination(source.getAddress().getHostAddress(), source.getPort(), "UDP_RX");
 
         if (source.getPort() == 53 && DnsPacketInspector.isResponse(payload)) {
@@ -366,6 +442,14 @@ final class LocalSocks5Server implements Closeable {
         response[portOffset + 1] = (byte) (source.getPort() & 0xFF);
         System.arraycopy(payload, 0, response, headerLength, payload.length);
         relay.send(new DatagramPacket(response, response.length, client));
+        RelayDiagnostics.increment(RelayDiagnostics.UDP_REPLY_FORWARDED);
+    }
+
+    private void noteMalformedUdp(String reason) {
+        long count = RelayDiagnostics.increment(RelayDiagnostics.UDP_MALFORMED);
+        if (count <= 3 || count % 50 == 0) {
+            RelayDiagnostics.event(vpn, "Malformed SOCKS UDP packet (" + count + "): " + reason);
+        }
     }
 
     private static Target readTarget(DataInputStream input, int addressType) throws IOException {
