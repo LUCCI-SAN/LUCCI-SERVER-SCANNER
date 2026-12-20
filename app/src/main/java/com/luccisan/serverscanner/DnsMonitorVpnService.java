@@ -11,6 +11,7 @@ import android.net.ConnectivityManager;
 import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Handler;
@@ -204,10 +205,18 @@ public class DnsMonitorVpnService extends VpnService {
         if (manager == null || current == null || networkCallback != null) return;
         try {
             networkCallback = new ConnectivityManager.NetworkCallback() {
+                private boolean isVpnNetwork(Network network) {
+                    NetworkCapabilities capabilities = manager.getNetworkCapabilities(network);
+                    return capabilities != null
+                            && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+                }
+
                 @Override
                 public void onAvailable(Network network) {
-                    if (network != null && underlyingNetwork != null
-                            && !network.equals(underlyingNetwork)
+                    // Establishing our own VPN makes it the Android default network.
+                    // Ignore that VPN callback; it is not a change to the physical uplink.
+                    if (network == null || isVpnNetwork(network)) return;
+                    if (underlyingNetwork != null && !network.equals(underlyingNetwork)
                             && (running || vpnInterface != null)) {
                         watchdogHandler.post(() -> fail(
                                 "تغيرت الشبكة الأساسية؛ أُغلق النفق لتجنب استخدام عنوان محلي قديم."));
@@ -216,7 +225,9 @@ public class DnsMonitorVpnService extends VpnService {
 
                 @Override
                 public void onLost(Network network) {
-                    if (network != null && network.equals(underlyingNetwork)
+                    // The VPN interface itself may be reported as lost during teardown.
+                    if (network == null || isVpnNetwork(network)) return;
+                    if (network.equals(underlyingNetwork)
                             && (running || vpnInterface != null)) {
                         watchdogHandler.post(() -> fail(
                                 "فُقد اتصال الإنترنت الأساسي؛ أُغلق النفق لإعادة OPBR إلى المسار الطبيعي."));
