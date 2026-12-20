@@ -36,6 +36,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Fetch pinned Hev tun2socks Android library
+        run: |
+          mkdir -p app/libs
+          curl --fail --location --retry 3 --silent --show-error \
+            https://github.com/heiher/hev-socks5-tunnel/releases/download/2.21.0/hev-socks5-tunnel.aar \
+            --output app/libs/hev-socks5-tunnel.aar
+          echo "1bbdf035cf1185bcff63a3c8396b4949cff8cf385023d3f4d16dff786902ad34  app/libs/hev-socks5-tunnel.aar" | sha256sum --check
+
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
 
