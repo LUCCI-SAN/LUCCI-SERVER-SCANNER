@@ -2,9 +2,13 @@ package com.luccisan.serverscanner;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.ComponentName;
+import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.net.VpnService;
 import android.os.Build;
+import android.os.IBinder;
+import android.os.RemoteException;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -45,10 +49,13 @@ public class MainActivity extends Activity {
     private TextView discoverySummary;
     private LinearLayout discoveryRows;
     private TextView shizukuStatus;
+    private IPrivilegeService privilegeService;
+    private boolean privilegeServiceBound;
     private static final int SHIZUKU_REQUEST_CODE = 9137;
     private final Shizuku.OnRequestPermissionResultListener shizukuPermissionListener = (requestCode, grantResult) -> {
         if (requestCode == SHIZUKU_REQUEST_CODE) {
             refreshShizukuCard();
+            if (grantResult == PackageManager.PERMISSION_GRANTED) bindPrivilegeService();
             if (shizukuStatus != null && grantResult != PackageManager.PERMISSION_GRANTED) {
                 shizukuStatus.setText("لم يتم منح الصلاحية. سيستمر التطبيق في وضعه العادي.");
             }
@@ -147,7 +154,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams statusParams = lp(-1, -2);
         statusParams.topMargin = dp(10);
         c.addView(shizukuStatus, statusParams);
-        Button connect = button("فحص Shizuku ومنح الصلاحية", false);
+        Button connect = button("تشغيل فحص الصلاحيات الفعلية", false);
         LinearLayout.LayoutParams buttonParams = lp(-1, 44);
         buttonParams.topMargin = dp(10);
         c.addView(connect, buttonParams);
@@ -164,6 +171,7 @@ public class MainActivity extends Activity {
         try {
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
                 refreshShizukuCard();
+                bindPrivilegeService();
             } else if (Shizuku.shouldShowRequestPermissionRationale()) {
                 shizukuStatus.setText("الصلاحية مرفوضة سابقاً. راجع أذونات LUCCI من تطبيق Shizuku.");
             } else {
@@ -190,12 +198,68 @@ public class MainActivity extends Activity {
             }
             int uid = Shizuku.getUid();
             String level = uid == 0 ? "Root" : (uid == 2000 ? "ADB / Shell" : "UID " + uid);
-            shizukuStatus.setText("متصل ومصرّح به • مستوى التشغيل: " + level
-                    + "\nالتحقق ناجح. لا يغيّر التطبيق إعدادات الشبكة أو يحجب عناوين.");
+            shizukuStatus.setText("Shizuku متصل • الهوية المتاحة: " + level
+                    + "\nجارٍ اختبار خدمة الصلاحيات الفعلية…");
             shizukuStatus.setTextColor(0xFF8FC6A0);
         } catch (Exception e) {
             shizukuStatus.setText("Shizuku غير جاهز حالياً. المراقبة الأساسية متاحة.");
             shizukuStatus.setTextColor(MUTED);
+        }
+    }
+
+    private final ServiceConnection privilegeConnection = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+            privilegeServiceBound = true;
+            privilegeService = IPrivilegeService.Stub.asInterface(binder);
+            worker.execute(() -> {
+                String info;
+                try {
+                    info = privilegeService.getRuntimeInfo();
+                } catch (Exception error) {
+                    info = "تعذر قراءة معلومات خدمة Shizuku: " + error.getMessage();
+                }
+                final String result = info;
+                runOnUiThread(() -> {
+                    if (!destroyed && shizukuStatus != null) {
+                        shizukuStatus.setText(result);
+                        shizukuStatus.setTextColor(0xFF8FC6A0);
+                    }
+                });
+            });
+        }
+        @Override public void onServiceDisconnected(ComponentName name) {
+            privilegeService = null;
+            privilegeServiceBound = false;
+            if (shizukuStatus != null) {
+                shizukuStatus.setText("انقطع اتصال خدمة Shizuku. أعد تشغيل الفحص عند الحاجة.");
+                shizukuStatus.setTextColor(0xFFE8B66A);
+            }
+        }
+    };
+
+    private void bindPrivilegeService() {
+        if (!Shizuku.pingBinder()
+                || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+            if (shizukuStatus != null) shizukuStatus.setText("امنح إذن Shizuku أولاً.");
+            return;
+        }
+        try {
+            if (Shizuku.getVersion() < 10) {
+                shizukuStatus.setText("يلزم Shizuku API 10 أو أحدث لخدمة UserService.");
+                return;
+            }
+            Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
+                    new ComponentName(getPackageName(), PrivilegeUserService.class.getName()))
+                    .daemon(false)
+                    .processNameSuffix("privilege")
+                    .debuggable(BuildConfig.DEBUG)
+                    .version(1);
+            Shizuku.bindUserService(args, privilegeConnection);
+            shizukuStatus.setText("جارٍ تشغيل خدمة منفصلة بهوية Shizuku…");
+            shizukuStatus.setTextColor(BLUE);
+        } catch (Exception error) {
+            shizukuStatus.setText("فشل تشغيل خدمة Shizuku: " + error.getMessage());
+            shizukuStatus.setTextColor(0xFFE8B66A);
         }
     }
 
@@ -432,5 +496,5 @@ public class MainActivity extends Activity {
     private View gap(int h){View v=new View(this);v.setLayoutParams(new LinearLayout.LayoutParams(1,dp(h)));return v;}
     private LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w<0?w:dp(w),h<0?h:dp(h));}
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
-    @Override protected void onDestroy(){destroyed=true;Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener);worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener);if(privilegeServiceBound){try{Shizuku.unbindUserService(new Shizuku.UserServiceArgs(new ComponentName(getPackageName(),PrivilegeUserService.class.getName())).daemon(false).processNameSuffix("privilege").debuggable(BuildConfig.DEBUG).version(1),privilegeConnection,true);}catch(Exception ignored){}}worker.shutdownNow();super.onDestroy();}
 }
