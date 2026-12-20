@@ -422,6 +422,13 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams tp = lp(-1, -2);
                     tp.topMargin = dp(3);
                     discoveryRows.addView(tcpTiming, tp);
+                } else if ("UDP".equals(protocol)
+                        && hasRecentUdpReply(trafficEntries, address, port,
+                                item.optLong("lastSeen", 0))) {
+                    TextView udpDuplex = txt("لوحظ إرسال واستقبال UDP من الطرف نفسه؛ ليس تأكيداً أنه خادم مباراة.", 10, 0xFF8FB7FF, false);
+                    LinearLayout.LayoutParams dp = lp(-1, -2);
+                    dp.topMargin = dp(3);
+                    discoveryRows.addView(udpDuplex, dp);
                 } else if ("UDP_RX".equals(protocol)) {
                     TextView udpReturn = txt("تم رصد رد UDP من هذه الوجهة؛ هذا لا يمثل Ping المباراة.", 10, MUTED, false);
                     LinearLayout.LayoutParams up = lp(-1, -2);
@@ -489,6 +496,26 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams lp = lp(-1, 1); lp.topMargin = dp(6); discoveryRows.addView(line, lp);
             }
         }
+    }
+
+
+    private boolean hasRecentUdpReply(JSONArray entries, String address, int port,
+                                      long outboundLastSeen) {
+        if (entries == null || address == null || outboundLastSeen <= 0) return false;
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject candidate = entries.optJSONObject(i);
+            if (candidate == null) continue;
+            if ("UDP_RX".equals(candidate.optString("protocol", ""))
+                    && address.equals(candidate.optString("address", ""))
+                    && port == candidate.optInt("port", -1)) {
+                long replyLastSeen = candidate.optLong("lastSeen", 0);
+                if (replyLastSeen > 0
+                        && Math.abs(replyLastSeen - outboundLastSeen) <= 60_000L) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Override protected void onResume() {
