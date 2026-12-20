@@ -89,7 +89,6 @@ public final class ObservedTrafficStore {
     public static synchronized void recordTcpConnect(Context context, String address,
                                                        int port, long connectMillis) {
         if (connectMillis < 0) return;
-        record(context, address, port, "TCP");
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         JSONArray old = getDestinations(context);
         JSONArray next = new JSONArray();
