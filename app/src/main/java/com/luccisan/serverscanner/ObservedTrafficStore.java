@@ -17,7 +17,12 @@ public final class ObservedTrafficStore {
 
     public static synchronized void beginSession(Context context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString("active_session", UUID.randomUUID().toString()).apply();
+                .putString("active_session", UUID.randomUUID().toString())
+                .putLong("tx_packets", 0)
+                .putLong("tx_bytes", 0)
+                .putLong("rx_packets", 0)
+                .putLong("rx_bytes", 0)
+                .apply();
     }
 
     public static synchronized void record(Context context, String address,
