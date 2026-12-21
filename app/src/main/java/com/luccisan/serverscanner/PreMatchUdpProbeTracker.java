@@ -24,6 +24,7 @@ import java.util.zip.CRC32;
 final class PreMatchUdpProbeTracker {
     private static final String PREFS = "lucci_prematch_udp_probe";
     private static final int TARGET_PORT = 5111;
+    private static final int MATCH_PORT = 6001;
     private static final int MAX_ENDPOINTS = 32;
     private static final int MAX_INTERVAL_SAMPLES = 256;
     private static final int MAX_RTT_SAMPLES = 128;
@@ -47,6 +48,7 @@ final class PreMatchUdpProbeTracker {
 
     private static final class EndpointStats {
         final String ip;
+        final int port;
         String domain = "";
         long firstSeenMs;
         long lastSeenMs;
@@ -73,8 +75,9 @@ final class PreMatchUdpProbeTracker {
         final ArrayList<Long> exactPayloadReturnMs = new ArrayList<>();
         final Map<String, ArrayDeque<Pending>> pendingBySignature = new LinkedHashMap<>();
 
-        EndpointStats(String ip, long nowMs) {
+        EndpointStats(String ip, int port, long nowMs) {
             this.ip = ip;
+            this.port = port;
             firstSeenMs = nowMs;
             lastSeenMs = nowMs;
         }
@@ -103,15 +106,16 @@ final class PreMatchUdpProbeTracker {
         if (normalizedIp.isEmpty()) return;
         synchronized (LOCK) {
             CURRENT_SESSION_DOMAINS.put(normalizedIp, normalizedDomain);
-            EndpointStats stats = ENDPOINTS.get(normalizedIp);
-            if (stats != null) stats.domain = normalizedDomain;
+            for (EndpointStats stats : ENDPOINTS.values()) {
+                if (normalizedIp.equals(stats.ip)) stats.domain = normalizedDomain;
+            }
         }
     }
 
     static void onDatagram(Context context, String address, int port,
                            boolean outbound, byte[] payload) {
-        if (context == null || address == null || port != TARGET_PORT
-                || payload == null) return;
+        if (context == null || address == null
+                || (port != TARGET_PORT && port != MATCH_PORT) || payload == null) return;
         String phase = ObservedTrafficStore.getPhase(context);
         if (!"MATCH".equals(phase)) phase = "LOBBY";
 
@@ -121,11 +125,12 @@ final class PreMatchUdpProbeTracker {
         if (ip.isEmpty()) return;
 
         synchronized (LOCK) {
-            EndpointStats stats = ENDPOINTS.get(ip);
+            String endpointKey = ip + ":" + port;
+            EndpointStats stats = ENDPOINTS.get(endpointKey);
             if (stats == null) {
                 if (ENDPOINTS.size() >= MAX_ENDPOINTS) return;
-                stats = new EndpointStats(ip, nowMs);
-                ENDPOINTS.put(ip, stats);
+                stats = new EndpointStats(ip, port, nowMs);
+                ENDPOINTS.put(endpointKey, stats);
             }
             String mappedDomain = CURRENT_SESSION_DOMAINS.get(ip);
             if (mappedDomain != null) stats.domain = mappedDomain;
@@ -262,10 +267,11 @@ final class PreMatchUdpProbeTracker {
         JSONObject result = new JSONObject();
         try {
             result.put("port", TARGET_PORT);
+            result.put("ports", new JSONArray().put(TARGET_PORT).put(MATCH_PORT));
             result.put("mode", "PASSIVE_CURRENT_SESSION_ALL_PHASES");
             result.put("phaseAccounting", "LOBBY_AND_MATCH_COUNTERS_PER_ENDPOINT");
-            result.put("status", "NO_UDP_5111_OBSERVED");
-            result.put("note", "لا تُرسل حزم اختبار ولا يُحجب أي اتصال. لا يُعد تباعد الحزم Ping.");
+            result.put("status", "NO_UDP_5111_OR_6001_OBSERVED");
+            result.put("note", "رصد سلبي لـ UDP/5111 وUDP/6001 فقط. لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم ليست Ping؛ وتطابق الحمولة التامة مجرد مرشح RTT غير مؤكد.");
             result.put("endpoints", new JSONArray());
         } catch (JSONException ignored) { }
         return result;
@@ -278,13 +284,14 @@ final class PreMatchUdpProbeTracker {
             result.put("port", TARGET_PORT);
             result.put("mode", "PASSIVE_CURRENT_SESSION_ALL_PHASES");
             result.put("status", ENDPOINTS.isEmpty()
-                    ? "NO_UDP_5111_OBSERVED" : "UDP_5111_TRAFFIC_OBSERVED");
-            result.put("note", "لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم تقيس الإيقاع فقط؛ ولا تُعد Ping. عينات تطابق البصمة التامة مرشحات RTT تشخيصية غير مؤكدة.");
+                    ? "NO_UDP_5111_OR_6001_OBSERVED" : "UDP_5111_OR_6001_TRAFFIC_OBSERVED");
+            result.put("ports", new JSONArray().put(TARGET_PORT).put(MATCH_PORT));
+            result.put("note", "رصد سلبي لـ UDP/5111 وUDP/6001 فقط. لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم تقيس الإيقاع فقط وليست Ping. تطابق الحمولة التامة مرشح RTT غير مؤكد، وليس قياساً مثبتاً لبروتوكول اللعبة.");
             for (EndpointStats stats : ENDPOINTS.values()) {
                 JSONObject item = new JSONObject();
                 item.put("ip", stats.ip);
                 item.put("domain", stats.domain);
-                item.put("port", TARGET_PORT);
+                item.put("port", stats.port);
                 item.put("txPackets", stats.txPackets);
                 item.put("rxPackets", stats.rxPackets);
                 item.put("lobbyTxPackets", stats.lobbyTxPackets);
