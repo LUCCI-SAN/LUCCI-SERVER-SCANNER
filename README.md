@@ -26,7 +26,7 @@ Android network-diagnostics prototype for One Piece Bounty Rush (OPBR).
 - The Shizuku integration remains optional permission/identity diagnostics only. Shizuku does not provide the VPN packet path.
 - DNS answers and observed IP:port destinations are not proof that an endpoint is a match server. They may belong to login, CDN, telemetry, matchmaking, or other game services.
 - TCP connect time and DNS response time are not OPBR match ping. This app does not currently calculate in-match UDP RTT, packet loss, or server load.
-- Automatic filtering is intentionally disabled until match-server endpoints are verified and pass-through stability is confirmed on the device. Blocking a mistaken endpoint could interrupt login, matchmaking, resources, or an active match.
+- Continuous automatic filtering remains disabled. The optional Fallback Test is an explicit, one-shot fault-injection experiment and can interrupt or end the active match.
 
 ## First device test
 
@@ -48,11 +48,21 @@ The Hev 2.21.0 AAR is downloaded during CI and verified against its pinned SHA-2
 ## Not yet implemented
 
 - Full IPv6 tunnel routing and dual-stack UDP relay validation.
-- Reliable identification of match-server endpoints.
-- In-match UDP latency and packet-loss measurements.
-- A conservative endpoint-quality policy.
-- Any automatic allow/block decision.
+- Confirmation that every `obr-…-act-…` endpoint is exclusively a match server across all game modes and regions.
+- True in-match UDP RTT and packet-loss measurement at the game-protocol level.
+- A validated endpoint-quality policy and automatic allow/block decisions.
 
 ## Version 0.6.1
 - Added persistent notification actions to mark match start and match end without opening the app.
 - The VPN engine remains active until the user stops it from the app.
+
+
+## Version 0.7.0 — automatic match detection and fallback experiment
+
+- Matches DNS names using the strict pattern `obr-{name}-act-{num}.bounty-rush.com` and associates the result with its observed IP.
+- A match candidate is counted only when OPBR traffic is observed on UDP/6001 to that mapped IP.
+- `MATCH_PENDING` becomes `MATCH_ACTIVE` only after repeated outbound and inbound UDP traffic to the same candidate endpoint. This is a network heuristic, not direct access to the game's internal match state.
+- The dashboard and copied report display candidate match endpoints separately from other game destinations.
+- An optional Fallback Test can be armed while in the lobby. After `MATCH_ACTIVE` is detected, it drops outbound UDP/6001 packets to the first candidate for 6 seconds, restores pass-through automatically, then watches for up to 25 seconds for bidirectional traffic to a different matching endpoint.
+- A detected alternative means only that traffic to another candidate was observed. It does not prove the game recovered or that the match continued successfully.
+- Ending the match or stopping the VPN cancels any armed or active fault-injection test.
