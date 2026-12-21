@@ -316,7 +316,7 @@ public class MainActivity extends Activity {
         row.addView(txt("●",12,BLUE,true));
         row.addView(txt("  حالة محرك المراقبة",14,SILVER,true),new LinearLayout.LayoutParams(0,-2,1));
         TextView badge=txt("وضع التشخيص",10,BLUE,true); badge.setPadding(dp(8),dp(5),dp(8),dp(5)); badge.setBackground(shape(0xFF10264A,BLUE,1,18)); row.addView(badge); c.addView(row);
-        TextView d=txt("المحرك يمرّر اتصالات IPv4 الخاصة بـ OPBR عبر Hev باستخدام TCP وUDP. لم يُفعّل الحجب أو اختيار الخوادم.",12,MUTED,false);
+        TextView d=txt("المراقبة العادية تمرّر اتصالات OPBR دون حجب. اكتشاف المباراة يعتمد على نطاق obr-…-act-… وحركة UDP/6001؛ والحجب المؤقت لا يحدث إلا عند تفعيل اختبار الانتقال اختيارياً.",12,MUTED,false);
         LinearLayout.LayoutParams p=lp(-1,-2); p.topMargin=dp(8); c.addView(d,p); return c;
     }
 
@@ -464,7 +464,7 @@ public class MainActivity extends Activity {
         TextView intro = txt("يمرّر LUCCI اتصالات IPv4 الخاصة باللعبة عبر محرك Hev (TCP وUDP)، ويسجل عناوين IP والمنافذ التي تمر عبر وسيط SOCKS5 المحلي، مع ربط إجابات DNS بالنطاقات عند توفرها.", 12, MUTED, false);
         LinearLayout.LayoutParams ip = lp(-1, -2); ip.topMargin = dp(7); c.addView(intro, ip);
 
-        TextView safety = txt("وضع تمرير دون حجب: لا يتم منع أي خادم أو إجبار اللعبة على اختيار عنوان معين. IPv6 يبقى خارج النفق في هذه المرحلة؛ لذلك لا نعتبر الاكتشاف مكتملاً قبل اختبار المسارين.", 11, 0xFF9FC2FF, false);
+        TextView safety = txt("وضع المراقبة يمرّر الاتصالات دون حجب. اختبار الانتقال اختياري ويوقف UDP/6001 إلى أول خادم مرشح لمدة 6 ثوانٍ فقط ثم يعيد التمرير تلقائياً. IPv6 يبقى خارج النفق في هذه المرحلة.", 11, 0xFF9FC2FF, false);
         safety.setPadding(dp(10), dp(9), dp(10), dp(9));
         safety.setBackground(shape(0xFF0C1B33, 0xFF244B82, 1, 10));
         LinearLayout.LayoutParams sp = lp(-1, -2); sp.topMargin = dp(10); c.addView(safety, sp);
@@ -878,7 +878,7 @@ public class MainActivity extends Activity {
     private View noteCard() {
         LinearLayout c=card(); c.setPadding(dp(14),dp(13),dp(14),dp(13));
         c.addView(txt("حدود محرك VPN الحالية",13,SILVER,true));
-        TextView b=txt("المحرك يمرّر TCP وUDP الخاصين بـ OPBR عبر Hev ووسيط SOCKS5 محلي، ويعرض الوجهات المرصودة وإجابات DNS. التنفيذ الحالي يوجه IPv4 فقط؛ IPv6 يواصل استخدام مساره الطبيعي خارج النفق. لم يُفعّل تصنيف خوادم المباراة أو قياس Ping المباراة أو حجب أي عنوان. يجب اختبار الاتصال على الهاتف قبل اعتبار المحرك مستقراً.",11,MUTED,false);
+        TextView b=txt("المحرك يمرّر TCP وUDP الخاصين بـ OPBR عبر Hev ووسيط SOCKS5 محلي، ويصنف مرشحي خوادم المباريات عند تطابق نطاق obr-…-act-… مع IP وحركة UDP/6001 ثنائية الاتجاه. التنفيذ الحالي يوجه IPv4 فقط؛ IPv6 يواصل استخدام مساره الطبيعي خارج النفق. لا يقيس التطبيق Ping اللعبة الحقيقي. اختبار الانتقال الاختياري يسقط حزم أول مرشح لمدة 6 ثوانٍ ثم يعيد التمرير تلقائياً؛ وقد يقطع المباراة.",11,MUTED,false);
         LinearLayout.LayoutParams p=lp(-1,-2); p.topMargin=dp(6); c.addView(b,p); return c;
     }
 
