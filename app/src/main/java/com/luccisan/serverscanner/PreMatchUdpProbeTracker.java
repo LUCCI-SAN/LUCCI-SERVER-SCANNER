@@ -17,7 +17,8 @@ import java.util.Queue;
 import java.util.zip.CRC32;
 
 /**
- * Passive, current-session observation of UDP/5111 traffic during Lobby.
+ * Passive, current-session observation of UDP/5111 traffic across all recorded phases.
+ * It shares the relay datagram callback with the general traffic recorder.
  * It never sends probes, drops packets, or stores payload contents.
  */
 final class PreMatchUdpProbeTracker {
@@ -55,6 +56,12 @@ final class PreMatchUdpProbeTracker {
         long lastRxNs;
         long txPackets;
         long rxPackets;
+        long lobbyTxPackets;
+        long lobbyRxPackets;
+        long matchTxPackets;
+        long matchRxPackets;
+        String firstPhase = "";
+        String lastPhase = "";
         long txBytes;
         long rxBytes;
         int txMinBytes = Integer.MAX_VALUE;
@@ -104,8 +111,9 @@ final class PreMatchUdpProbeTracker {
     static void onDatagram(Context context, String address, int port,
                            boolean outbound, byte[] payload) {
         if (context == null || address == null || port != TARGET_PORT
-                || payload == null || payload.length == 0) return;
-        if (!"LOBBY".equals(ObservedTrafficStore.getPhase(context))) return;
+                || payload == null) return;
+        String phase = ObservedTrafficStore.getPhase(context);
+        if (!"MATCH".equals(phase)) phase = "LOBBY";
 
         long nowNs = SystemClock.elapsedRealtimeNanos();
         long nowMs = System.currentTimeMillis();
@@ -122,8 +130,12 @@ final class PreMatchUdpProbeTracker {
             String mappedDomain = CURRENT_SESSION_DOMAINS.get(ip);
             if (mappedDomain != null) stats.domain = mappedDomain;
             stats.lastSeenMs = nowMs;
+            if (stats.firstPhase.isEmpty()) stats.firstPhase = phase;
+            stats.lastPhase = phase;
 
             if (outbound) {
+                if ("MATCH".equals(phase)) stats.matchTxPackets++;
+                else stats.lobbyTxPackets++;
                 stats.txPackets++;
                 stats.txBytes += payload.length;
                 stats.txMinBytes = Math.min(stats.txMinBytes, payload.length);
@@ -133,6 +145,8 @@ final class PreMatchUdpProbeTracker {
                 stats.lastTxNs = nowNs;
                 addPending(stats, signature(payload), nowNs);
             } else {
+                if ("MATCH".equals(phase)) stats.matchRxPackets++;
+                else stats.lobbyRxPackets++;
                 stats.rxPackets++;
                 stats.rxBytes += payload.length;
                 stats.rxMinBytes = Math.min(stats.rxMinBytes, payload.length);
@@ -248,7 +262,8 @@ final class PreMatchUdpProbeTracker {
         JSONObject result = new JSONObject();
         try {
             result.put("port", TARGET_PORT);
-            result.put("mode", "PASSIVE_CURRENT_SESSION_LOBBY_ONLY");
+            result.put("mode", "PASSIVE_CURRENT_SESSION_ALL_PHASES");
+            result.put("phaseAccounting", "LOBBY_AND_MATCH_COUNTERS_PER_ENDPOINT");
             result.put("status", "NO_UDP_5111_OBSERVED");
             result.put("note", "لا تُرسل حزم اختبار ولا يُحجب أي اتصال. لا يُعد تباعد الحزم Ping.");
             result.put("endpoints", new JSONArray());
@@ -261,7 +276,7 @@ final class PreMatchUdpProbeTracker {
         JSONArray endpoints = new JSONArray();
         try {
             result.put("port", TARGET_PORT);
-            result.put("mode", "PASSIVE_CURRENT_SESSION_LOBBY_ONLY");
+            result.put("mode", "PASSIVE_CURRENT_SESSION_ALL_PHASES");
             result.put("status", ENDPOINTS.isEmpty()
                     ? "NO_UDP_5111_OBSERVED" : "UDP_5111_TRAFFIC_OBSERVED");
             result.put("note", "لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم تقيس الإيقاع فقط؛ ولا تُعد Ping. عينات تطابق البصمة التامة مرشحات RTT تشخيصية غير مؤكدة.");
@@ -272,6 +287,12 @@ final class PreMatchUdpProbeTracker {
                 item.put("port", TARGET_PORT);
                 item.put("txPackets", stats.txPackets);
                 item.put("rxPackets", stats.rxPackets);
+                item.put("lobbyTxPackets", stats.lobbyTxPackets);
+                item.put("lobbyRxPackets", stats.lobbyRxPackets);
+                item.put("matchTxPackets", stats.matchTxPackets);
+                item.put("matchRxPackets", stats.matchRxPackets);
+                item.put("firstPhase", stats.firstPhase);
+                item.put("lastPhase", stats.lastPhase);
                 item.put("txBytes", stats.txBytes);
                 item.put("rxBytes", stats.rxBytes);
                 item.put("txAverageBytes", stats.txPackets == 0 ? 0 : stats.txBytes / stats.txPackets);
