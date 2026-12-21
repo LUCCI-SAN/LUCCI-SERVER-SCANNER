@@ -402,7 +402,7 @@ final class PreMatchUdpProbeTracker {
 
                 PassiveUdpRttAnalyzer.Snapshot sample = stats.passiveRttAnalyzer.snapshot();
                 if ("MEASUREMENT_FEASIBLE".equals(sample.verdict)) anyFeasible = true;
-                if (sample.enoughPackets) anyEnoughData = true;
+                if (!sample.enoughPackets) allMappedCandidatesEnoughData = false;
 
                 JSONObject endpoint = new JSONObject();
                 endpoint.put("ip", stats.ip);
