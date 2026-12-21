@@ -33,6 +33,7 @@ final class LocalSocks5Server implements Closeable {
         void onTcpConnected(String address, int port, long connectMillis);
         void onTcpConnectFailed(String address, int port, String reason);
         void onDnsResolved(String domain, String address);
+        void onUdpPacket(String address, int port, boolean outbound, byte[] payload);
         boolean shouldDropUdp(String address, int port);
     }
 
@@ -430,6 +431,7 @@ final class LocalSocks5Server implements Closeable {
         DatagramPacket outbound = new DatagramPacket(payload, payload.length,
                 targetAddress, targetPort);
         relay.send(outbound);
+        observer.onUdpPacket(targetAddress.getHostAddress(), targetPort, true, payload);
         RelayDiagnostics.increment(RelayDiagnostics.UDP_GAME_TO_SERVER_PACKETS);
         RelayDiagnostics.add(RelayDiagnostics.UDP_GAME_TO_SERVER_BYTES, payload.length);
     }
@@ -471,6 +473,7 @@ final class LocalSocks5Server implements Closeable {
         response[portOffset + 1] = (byte) (source.getPort() & 0xFF);
         System.arraycopy(payload, 0, response, headerLength, payload.length);
         relay.send(new DatagramPacket(response, response.length, client));
+        observer.onUdpPacket(source.getAddress().getHostAddress(), source.getPort(), false, payload);
         RelayDiagnostics.increment(RelayDiagnostics.UDP_REPLY_FORWARDED);
     }
 

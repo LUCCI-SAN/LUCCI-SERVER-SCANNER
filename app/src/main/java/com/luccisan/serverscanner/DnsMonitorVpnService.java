@@ -76,6 +76,7 @@ public class DnsMonitorVpnService extends VpnService {
             try {
                 ObservedTrafficStore.recordEngineStats(DnsMonitorVpnService.this, HevTunnel.stats());
                 MatchServerTracker.tick(DnsMonitorVpnService.this);
+                PreMatchUdpProbeTracker.flush(DnsMonitorVpnService.this);
                 RelayDiagnostics.flush(DnsMonitorVpnService.this);
             } catch (Throwable ignored) {
             }
@@ -160,6 +161,7 @@ public class DnsMonitorVpnService extends VpnService {
             ObservedEndpointStore.beginSession(this);
             ObservedTrafficStore.beginSession(this);
             MatchServerTracker.beginSession(this);
+            PreMatchUdpProbeTracker.beginSession(this);
             pendingSocks = new LocalSocks5Server(this, underlying,
                     InetAddress.getByName("0.0.0.0"),
                     new LocalSocks5Server.Observer() {
@@ -169,6 +171,12 @@ public class DnsMonitorVpnService extends VpnService {
                             address, port, protocol);
                     MatchServerTracker.onObservedTraffic(DnsMonitorVpnService.this,
                             address, port, protocol);
+                }
+
+                @Override
+                public void onUdpPacket(String address, int port, boolean outbound, byte[] payload) {
+                    PreMatchUdpProbeTracker.onDatagram(
+                            DnsMonitorVpnService.this, address, port, outbound, payload);
                 }
 
                 @Override
@@ -203,6 +211,7 @@ public class DnsMonitorVpnService extends VpnService {
                 public void onDnsResolved(String domain, String address) {
                     ObservedEndpointStore.record(DnsMonitorVpnService.this, domain, address);
                     MatchServerTracker.onDnsResolved(DnsMonitorVpnService.this, domain, address);
+                    PreMatchUdpProbeTracker.onDnsResolved(domain, address);
                     probeEndpoint(address);
                 }
             });

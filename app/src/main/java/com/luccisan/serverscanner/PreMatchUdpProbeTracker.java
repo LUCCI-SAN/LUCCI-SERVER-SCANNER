@@ -1,0 +1,329 @@
+package com.luccisan.serverscanner;
+
+import android.content.Context;
+import android.os.SystemClock;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Queue;
+import java.util.zip.CRC32;
+
+/**
+ * Passive, current-session observation of UDP/5111 traffic during Lobby.
+ * It never sends probes, drops packets, or stores payload contents.
+ */
+final class PreMatchUdpProbeTracker {
+    private static final String PREFS = "lucci_prematch_udp_probe";
+    private static final int TARGET_PORT = 5111;
+    private static final int MAX_ENDPOINTS = 32;
+    private static final int MAX_INTERVAL_SAMPLES = 256;
+    private static final int MAX_RTT_SAMPLES = 128;
+    private static final int MAX_PENDING_TOTAL = 256;
+    private static final long PENDING_TTL_NS = 4_000_000_000L;
+    private static final int MAX_PENDING_PER_SIGNATURE = 8;
+    private static final long FLUSH_INTERVAL_NS = 1_500_000_000L;
+
+    private static final Object LOCK = new Object();
+    private static final Map<String, EndpointStats> ENDPOINTS = new LinkedHashMap<>();
+    private static final Map<String, String> CURRENT_SESSION_DOMAINS = new LinkedHashMap<>();
+    private static long lastFlushNs;
+    private static int pendingTotal;
+
+    private PreMatchUdpProbeTracker() {}
+
+    private static final class Pending {
+        final long sentAtNs;
+        Pending(long sentAtNs) { this.sentAtNs = sentAtNs; }
+    }
+
+    private static final class EndpointStats {
+        final String ip;
+        String domain = "";
+        long firstSeenMs;
+        long lastSeenMs;
+        long firstTxMs;
+        long firstRxMs;
+        long lastTxNs;
+        long lastRxNs;
+        long txPackets;
+        long rxPackets;
+        long txBytes;
+        long rxBytes;
+        int txMinBytes = Integer.MAX_VALUE;
+        int txMaxBytes;
+        int rxMinBytes = Integer.MAX_VALUE;
+        int rxMaxBytes;
+        final ArrayList<Long> txGapsMs = new ArrayList<>();
+        final ArrayList<Long> rxGapsMs = new ArrayList<>();
+        final ArrayList<Long> exactPayloadReturnMs = new ArrayList<>();
+        final Map<String, ArrayDeque<Pending>> pendingBySignature = new LinkedHashMap<>();
+
+        EndpointStats(String ip, long nowMs) {
+            this.ip = ip;
+            firstSeenMs = nowMs;
+            lastSeenMs = nowMs;
+        }
+    }
+
+    static void beginSession(Context context) {
+        synchronized (LOCK) {
+            ENDPOINTS.clear();
+            CURRENT_SESSION_DOMAINS.clear();
+            pendingTotal = 0;
+            lastFlushNs = 0L;
+            if (context != null) {
+                JSONObject initial = emptySnapshot();
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                        .putString("snapshot", initial.toString())
+                        .putLong("started_at", System.currentTimeMillis())
+                        .apply();
+            }
+        }
+    }
+
+    static void onDnsResolved(String domain, String ip) {
+        if (domain == null || ip == null || !MatchServerTracker.isMatchDomain(domain)) return;
+        String normalizedIp = ip.trim();
+        String normalizedDomain = domain.trim().toLowerCase(java.util.Locale.ROOT);
+        if (normalizedIp.isEmpty()) return;
+        synchronized (LOCK) {
+            CURRENT_SESSION_DOMAINS.put(normalizedIp, normalizedDomain);
+            EndpointStats stats = ENDPOINTS.get(normalizedIp);
+            if (stats != null) stats.domain = normalizedDomain;
+        }
+    }
+
+    static void onDatagram(Context context, String address, int port,
+                           boolean outbound, byte[] payload) {
+        if (context == null || address == null || port != TARGET_PORT
+                || payload == null || payload.length == 0) return;
+        if (!"LOBBY".equals(ObservedTrafficStore.getPhase(context))) return;
+
+        long nowNs = SystemClock.elapsedRealtimeNanos();
+        long nowMs = System.currentTimeMillis();
+        String ip = address.trim();
+        if (ip.isEmpty()) return;
+
+        synchronized (LOCK) {
+            EndpointStats stats = ENDPOINTS.get(ip);
+            if (stats == null) {
+                if (ENDPOINTS.size() >= MAX_ENDPOINTS) return;
+                stats = new EndpointStats(ip, nowMs);
+                ENDPOINTS.put(ip, stats);
+            }
+            String mappedDomain = CURRENT_SESSION_DOMAINS.get(ip);
+            if (mappedDomain != null) stats.domain = mappedDomain;
+            stats.lastSeenMs = nowMs;
+
+            if (outbound) {
+                stats.txPackets++;
+                stats.txBytes += payload.length;
+                stats.txMinBytes = Math.min(stats.txMinBytes, payload.length);
+                stats.txMaxBytes = Math.max(stats.txMaxBytes, payload.length);
+                if (stats.firstTxMs == 0L) stats.firstTxMs = nowMs;
+                addGap(stats.txGapsMs, stats.lastTxNs, nowNs);
+                stats.lastTxNs = nowNs;
+                addPending(stats, signature(payload), nowNs);
+            } else {
+                stats.rxPackets++;
+                stats.rxBytes += payload.length;
+                stats.rxMinBytes = Math.min(stats.rxMinBytes, payload.length);
+                stats.rxMaxBytes = Math.max(stats.rxMaxBytes, payload.length);
+                if (stats.firstRxMs == 0L) stats.firstRxMs = nowMs;
+                addGap(stats.rxGapsMs, stats.lastRxNs, nowNs);
+                stats.lastRxNs = nowNs;
+                matchIdenticalPayload(stats, signature(payload), nowNs);
+            }
+        }
+    }
+
+    private static void addGap(ArrayList<Long> samples, long previousNs, long nowNs) {
+        if (previousNs <= 0L || nowNs <= previousNs) return;
+        long millis = (nowNs - previousNs) / 1_000_000L;
+        if (samples.size() >= MAX_INTERVAL_SAMPLES) samples.remove(0);
+        samples.add(millis);
+    }
+
+    private static String signature(byte[] payload) {
+        CRC32 crc = new CRC32();
+        crc.update(payload, 0, payload.length);
+        return payload.length + ":" + Long.toHexString(crc.getValue());
+    }
+
+    private static void addPending(EndpointStats stats, String signature, long nowNs) {
+        prunePending(stats, nowNs);
+        ArrayDeque<Pending> queue = stats.pendingBySignature.get(signature);
+        if (queue == null) {
+            queue = new ArrayDeque<>();
+            stats.pendingBySignature.put(signature, queue);
+        }
+        if (queue.size() >= MAX_PENDING_PER_SIGNATURE) {
+            queue.removeFirst();
+            pendingTotal = Math.max(0, pendingTotal - 1);
+        }
+        queue.addLast(new Pending(nowNs));
+        pendingTotal++;
+        while (pendingTotal > MAX_PENDING_TOTAL) {
+            boolean removed = false;
+            Iterator<Map.Entry<String, ArrayDeque<Pending>>> iterator =
+                    stats.pendingBySignature.entrySet().iterator();
+            while (iterator.hasNext()) {
+                Map.Entry<String, ArrayDeque<Pending>> entry = iterator.next();
+                if (!entry.getValue().isEmpty()) {
+                    entry.getValue().removeFirst();
+                    pendingTotal--;
+                    if (entry.getValue().isEmpty()) iterator.remove();
+                    removed = true;
+                    break;
+                }
+            }
+            if (!removed) break;
+        }
+    }
+
+    private static void prunePending(EndpointStats stats, long nowNs) {
+        Iterator<Map.Entry<String, ArrayDeque<Pending>>> iterator =
+                stats.pendingBySignature.entrySet().iterator();
+        while (iterator.hasNext()) {
+            ArrayDeque<Pending> queue = iterator.next().getValue();
+            while (!queue.isEmpty() && nowNs - queue.peekFirst().sentAtNs > PENDING_TTL_NS) {
+                queue.removeFirst();
+                pendingTotal = Math.max(0, pendingTotal - 1);
+            }
+            if (queue.isEmpty()) iterator.remove();
+        }
+    }
+
+    private static void matchIdenticalPayload(EndpointStats stats, String signature, long nowNs) {
+        prunePending(stats, nowNs);
+        Queue<Pending> queue = stats.pendingBySignature.get(signature);
+        if (queue == null || queue.isEmpty()) return;
+        Pending pending = queue.remove();
+        pendingTotal = Math.max(0, pendingTotal - 1);
+        if (queue.isEmpty()) stats.pendingBySignature.remove(signature);
+        long elapsedMs = (nowNs - pending.sentAtNs) / 1_000_000L;
+        if (elapsedMs < 0L || elapsedMs > PENDING_TTL_NS / 1_000_000L) return;
+        if (stats.exactPayloadReturnMs.size() >= MAX_RTT_SAMPLES) {
+            stats.exactPayloadReturnMs.remove(0);
+        }
+        stats.exactPayloadReturnMs.add(elapsedMs);
+    }
+
+    static void flush(Context context) {
+        if (context == null) return;
+        long nowNs = SystemClock.elapsedRealtimeNanos();
+        synchronized (LOCK) {
+            if (lastFlushNs != 0L && nowNs - lastFlushNs < FLUSH_INTERVAL_NS) return;
+            lastFlushNs = nowNs;
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putString("snapshot", buildSnapshotLocked().toString())
+                    .apply();
+        }
+    }
+
+    static JSONObject snapshot(Context context) {
+        synchronized (LOCK) {
+            if (!ENDPOINTS.isEmpty()) return buildSnapshotLocked();
+            if (context != null) {
+                String raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .getString("snapshot", "");
+                if (!raw.isEmpty()) {
+                    try { return new JSONObject(raw); }
+                    catch (JSONException ignored) { }
+                }
+            }
+            return emptySnapshot();
+        }
+    }
+
+    private static JSONObject emptySnapshot() {
+        JSONObject result = new JSONObject();
+        try {
+            result.put("port", TARGET_PORT);
+            result.put("mode", "PASSIVE_CURRENT_SESSION_LOBBY_ONLY");
+            result.put("status", "NO_UDP_5111_OBSERVED");
+            result.put("note", "لا تُرسل حزم اختبار ولا يُحجب أي اتصال. لا يُعد تباعد الحزم Ping.");
+            result.put("endpoints", new JSONArray());
+        } catch (JSONException ignored) { }
+        return result;
+    }
+
+    private static JSONObject buildSnapshotLocked() {
+        JSONObject result = new JSONObject();
+        JSONArray endpoints = new JSONArray();
+        try {
+            result.put("port", TARGET_PORT);
+            result.put("mode", "PASSIVE_CURRENT_SESSION_LOBBY_ONLY");
+            result.put("status", ENDPOINTS.isEmpty()
+                    ? "NO_UDP_5111_OBSERVED" : "UDP_5111_TRAFFIC_OBSERVED");
+            result.put("note", "لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم تقيس الإيقاع فقط؛ ولا تُعد Ping. عينات تطابق البصمة التامة مرشحات RTT تشخيصية غير مؤكدة.");
+            for (EndpointStats stats : ENDPOINTS.values()) {
+                JSONObject item = new JSONObject();
+                item.put("ip", stats.ip);
+                item.put("domain", stats.domain);
+                item.put("port", TARGET_PORT);
+                item.put("txPackets", stats.txPackets);
+                item.put("rxPackets", stats.rxPackets);
+                item.put("txBytes", stats.txBytes);
+                item.put("rxBytes", stats.rxBytes);
+                item.put("txAverageBytes", stats.txPackets == 0 ? 0 : stats.txBytes / stats.txPackets);
+                item.put("rxAverageBytes", stats.rxPackets == 0 ? 0 : stats.rxBytes / stats.rxPackets);
+                item.put("txMinBytes", stats.txPackets == 0 ? 0 : stats.txMinBytes);
+                item.put("txMaxBytes", stats.txMaxBytes);
+                item.put("rxMinBytes", stats.rxPackets == 0 ? 0 : stats.rxMinBytes);
+                item.put("rxMaxBytes", stats.rxMaxBytes);
+                item.put("firstSeen", stats.firstSeenMs);
+                item.put("lastSeen", stats.lastSeenMs);
+                item.put("firstOutbound", stats.firstTxMs);
+                item.put("firstInbound", stats.firstRxMs);
+                addIntervalSummary(item, "txGap", stats.txGapsMs);
+                addIntervalSummary(item, "rxGap", stats.rxGapsMs);
+                item.put("identicalPayloadReturnSamples", stats.exactPayloadReturnMs.size());
+                addIntervalSummary(item, "identicalPayloadReturnMs", stats.exactPayloadReturnMs);
+                item.put("interpretation", interpretation(stats));
+                endpoints.put(item);
+            }
+            result.put("endpoints", endpoints);
+        } catch (JSONException ignored) { }
+        return result;
+    }
+
+    private static String interpretation(EndpointStats stats) {
+        if (stats.txPackets == 0 || stats.rxPackets == 0) return "ONE_WAY_OR_INSUFFICIENT_BIDIRECTIONAL_DATA";
+        if (!stats.exactPayloadReturnMs.isEmpty()) return "IDENTICAL_PAYLOAD_RETURN_CANDIDATES_ONLY_NOT_VALIDATED_RTT";
+        return "BIDIRECTIONAL_TRAFFIC_ONLY_PROTOCOL_CORRELATION_NOT_FOUND";
+    }
+
+    private static void addIntervalSummary(JSONObject item, String prefix,
+                                           ArrayList<Long> values) throws JSONException {
+        if (values.isEmpty()) {
+            item.put(prefix + "Samples", 0);
+            return;
+        }
+        ArrayList<Long> sorted = new ArrayList<>(values);
+        Collections.sort(sorted);
+        long total = 0L;
+        for (Long value : sorted) total += value;
+        item.put(prefix + "Samples", sorted.size());
+        item.put(prefix + "Min", sorted.get(0));
+        item.put(prefix + "Median", percentile(sorted, 50));
+        item.put(prefix + "P95", percentile(sorted, 95));
+        item.put(prefix + "Max", sorted.get(sorted.size() - 1));
+        item.put(prefix + "Average", total / sorted.size());
+    }
+
+    private static long percentile(ArrayList<Long> sorted, int percent) {
+        if (sorted.isEmpty()) return 0L;
+        int index = (int) Math.ceil((percent / 100.0) * sorted.size()) - 1;
+        index = Math.max(0, Math.min(sorted.size() - 1, index));
+        return sorted.get(index);
+    }
+}

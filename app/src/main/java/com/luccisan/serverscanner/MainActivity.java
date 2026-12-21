@@ -234,6 +234,9 @@ public class MainActivity extends Activity {
         report.append("حالة المحرك: ").append(ObservedEndpointStore.getStatus(this)).append("\n");
         report.append("=== اكتشاف المباراة واختبار الانتقال ===\n");
         report.append(MatchServerTracker.snapshot(this).toString()).append("\n\n");
+        PreMatchUdpProbeTracker.flush(this);
+        report.append("=== تحليل UDP/5111 التمهيدي السلبي ===\n");
+        report.append(PreMatchUdpProbeTracker.snapshot(this).toString()).append("\n\n");
         JSONArray traffic = ObservedTrafficStore.getDestinations(this);
         report.append("=== وجهات TCP/UDP ===\n");
         for (int i = 0; i < traffic.length(); i++) {
@@ -278,7 +281,7 @@ public class MainActivity extends Activity {
         report.append("UDP tx packets=").append(relay[RelayDiagnostics.UDP_GAME_TO_SERVER_PACKETS])
                 .append(" rx packets=").append(relay[RelayDiagnostics.UDP_SERVER_TO_GAME_PACKETS])
                 .append(" send failures=").append(relay[RelayDiagnostics.UDP_SEND_FAILURES]).append("\n");
-        report.append("\nNote: Match candidates require an obr-*-act-* DNS mapping and UDP/6001 traffic. MATCH_ACTIVE is a network heuristic, not direct game-state access. Fallback test only drops outbound UDP/6001 to the first candidate for 6 seconds, then restores forwarding; alternative traffic does not prove gameplay recovery. TCP connect time is not in-game ping.\n");
+        report.append("\nNote: UDP/5111 section is passive current-session Lobby traffic only. Packet spacing is not RTT. Exact-payload return matches are diagnostic candidates, not proof of game-protocol RTT. No probe packets are generated and no server traffic is blocked by this measurement. Match candidates require an obr-*-act-* DNS mapping and UDP/6001 traffic. MATCH_ACTIVE is a network heuristic, not direct game-state access. Fallback test only drops outbound UDP/6001 to the first candidate for 6 seconds, then restores forwarding; alternative traffic does not prove gameplay recovery. TCP connect time is not in-game ping.\n");
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard != null) {
             clipboard.setPrimaryClip(ClipData.newPlainText("LUCCI diagnostic report", report.toString()));

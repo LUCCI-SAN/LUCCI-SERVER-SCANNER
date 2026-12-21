@@ -66,3 +66,12 @@ The Hev 2.21.0 AAR is downloaded during CI and verified against its pinned SHA-2
 - An optional Fallback Test can be armed while in the lobby. After `MATCH_ACTIVE` is detected, it drops outbound UDP/6001 packets to the first candidate for 6 seconds, restores pass-through automatically, then watches for up to 25 seconds for bidirectional traffic to a different matching endpoint.
 - A detected alternative means only that traffic to another candidate was observed. It does not prove the game recovered or that the match continued successfully.
 - Ending the match or stopping the VPN cancels any armed or active fault-injection test.
+
+
+## Version 0.8.0 — passive pre-match UDP/5111 instrumentation
+
+- Adds passive observation of game-originated UDP/5111 datagrams as they successfully leave the local relay and return to the game.
+- Records only current-session Lobby traffic. Candidate DNS associations are accepted only when the matching `obr-…-act-…` DNS response is observed during the current scanner session; old endpoint history is not used to infer current-session quality.
+- Reports per-endpoint outbound/inbound packet counts, bytes, packet-size ranges, inter-arrival spacing percentiles, and first/last timestamps.
+- Compares CRC32+length fingerprints transiently. Identical outbound/inbound payload fingerprints are reported only as possible echo-return timing samples; they are not treated as confirmed application-level RTT.
+- Does not save packet payloads, generate active probes, or block/alter any UDP/5111 or UDP/6001 traffic. The 5111 protocol role and its relationship to actual match quality remain unverified until device reports are compared with the selected match endpoint.
