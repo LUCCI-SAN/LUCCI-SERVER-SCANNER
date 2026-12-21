@@ -33,6 +33,7 @@ final class LocalSocks5Server implements Closeable {
         void onTcpConnected(String address, int port, long connectMillis);
         void onTcpConnectFailed(String address, int port, String reason);
         void onDnsResolved(String domain, String address);
+        boolean shouldDropUdp(String address, int port);
     }
 
     private static final int SOCKS_VERSION = 5;
@@ -417,6 +418,13 @@ final class LocalSocks5Server implements Closeable {
             String domain = DnsPacketInspector.questionName(payload);
             int id = DnsPacketInspector.transactionId(payload);
             if (domain != null && id >= 0) sessionDns.put(id, domain);
+        }
+
+        if (observer.shouldDropUdp(targetAddress.getHostAddress(), targetPort)) {
+            RelayDiagnostics.event(vpn, "Fallback Test: تم إسقاط حزمة UDP/6001 إلى "
+                    + targetAddress.getHostAddress()
+                    + " ضمن نافذة الاختبار المحدودة؛ سيُعاد التمرير تلقائياً.");
+            return;
         }
 
         DatagramPacket outbound = new DatagramPacket(payload, payload.length,
