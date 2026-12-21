@@ -1,5 +1,6 @@
 package com.luccisan.serverscanner;
 
+import android.net.Network;
 import android.net.VpnService;
 
 import java.io.Closeable;
@@ -36,6 +37,7 @@ final class LocalSocks5Server implements Closeable {
     private static final int SOCKS_VERSION = 5;
     private static final int MAX_DATAGRAM = 65507;
     private final VpnService vpn;
+    private final Network underlyingNetwork;
     private final Observer observer;
     private final InetAddress udpBindAddress;
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -47,10 +49,22 @@ final class LocalSocks5Server implements Closeable {
     private Thread acceptThread;
     private int port;
 
-    LocalSocks5Server(VpnService vpn, InetAddress udpBindAddress, Observer observer) {
+    LocalSocks5Server(VpnService vpn, Network underlyingNetwork,
+                      InetAddress udpBindAddress, Observer observer) {
         this.vpn = vpn;
+        this.underlyingNetwork = underlyingNetwork;
         this.udpBindAddress = udpBindAddress;
         this.observer = observer;
+    }
+
+    private void bindToUnderlyingNetwork(Socket socket) throws IOException {
+        if (underlyingNetwork != null) {
+            // Bind before connect so Android routes this relay socket over the
+            // physical network instead of sending it back into our VPN TUN.
+            underlyingNetwork.bindSocket(socket);
+        } else if (!vpn.protect(socket)) {
+            throw new IOException("تعذرت حماية اتصال TCP من حلقة VPN.");
+        }
     }
 
     synchronized int start() throws IOException {
@@ -165,7 +179,7 @@ final class LocalSocks5Server implements Closeable {
         try {
             activeTcp.add(remote);
             RelayDiagnostics.increment(RelayDiagnostics.TCP_ATTEMPTS);
-            if (!vpn.protect(remote)) throw new IOException("تعذرت حماية اتصال TCP من حلقة VPN.");
+            bindToUnderlyingNetwork(remote);
             InetAddress address = resolveAddress(target.host, false);
             observer.onDestination(address.getHostAddress(), target.port, "TCP");
             remote.setTcpNoDelay(true);

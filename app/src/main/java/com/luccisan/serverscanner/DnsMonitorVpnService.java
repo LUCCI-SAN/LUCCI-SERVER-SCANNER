@@ -122,7 +122,7 @@ public class DnsMonitorVpnService extends VpnService {
             // interfaces, then advertise loopback to Hev so its relay packets do
             // not get routed back into the VPN's default IPv4 route.
             RelayDiagnostics.beginSession(this);
-            pendingSocks = new LocalSocks5Server(this,
+            pendingSocks = new LocalSocks5Server(this, underlying,
                     InetAddress.getByName("0.0.0.0"),
                     new LocalSocks5Server.Observer() {
                 @Override
@@ -331,7 +331,12 @@ public class DnsMonitorVpnService extends VpnService {
                 boolean reachable = false;
                 long elapsed = -1;
                 try (Socket socket = new Socket()) {
-                    if (!protect(socket)) throw new IOException("تعذر حماية اتصال الاختبار.");
+                    Network network = underlyingNetwork;
+                    if (network != null) {
+                        network.bindSocket(socket);
+                    } else if (!protect(socket)) {
+                        throw new IOException("تعذر حماية اتصال الاختبار.");
+                    }
                     socket.connect(new InetSocketAddress(ip, 443), 1800);
                     elapsed = (System.nanoTime() - started) / 1_000_000L;
                     reachable = true;
