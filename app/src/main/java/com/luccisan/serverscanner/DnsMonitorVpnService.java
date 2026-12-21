@@ -490,6 +490,9 @@ public class DnsMonitorVpnService extends VpnService {
         Intent fallbackTest = new Intent(this, DnsMonitorVpnService.class);
         fallbackTest.setAction(ACTION_FALLBACK_TEST_ARM);
         PendingIntent fallbackTestPending = PendingIntent.getService(this, 7318, fallbackTest, flags);
+        Intent cancelFallback = new Intent(this, DnsMonitorVpnService.class);
+        cancelFallback.setAction(ACTION_FALLBACK_TEST_CANCEL);
+        PendingIntent cancelFallbackPending = PendingIntent.getService(this, 7319, cancelFallback, flags);
         boolean inMatch = "MATCH".equals(ObservedTrafficStore.getPhase(this));
         return builder.setSmallIcon(android.R.drawable.ic_menu_info_details)
                 .setContentTitle("LUCCI — محرك VPN")
@@ -500,6 +503,7 @@ public class DnsMonitorVpnService extends VpnService {
                 .addAction(android.R.drawable.ic_media_play, "بدء المباراة", matchStartPending)
                 .addAction(android.R.drawable.ic_media_pause, "إنهاء المباراة", matchEndPending)
                 .addAction(android.R.drawable.ic_media_ff, "تجهيز اختبار الانتقال", fallbackTestPending)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إلغاء اختبار الانتقال", cancelFallbackPending)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build();
