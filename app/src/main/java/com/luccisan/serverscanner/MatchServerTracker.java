@@ -255,12 +255,33 @@ public final class MatchServerTracker {
                         .putString("test_state", testState).apply();
                 addEvent(context, "انتهت مهلة الرصد دون مشاهدة تدفق ثنائي الاتجاه إلى خادم مباراة بديل.");
             }
+            if ("MATCH_PENDING".equals(state) && lastMatchActivity > 0L
+                    && now - lastMatchActivity >= 25_000L) {
+                state = "LOBBY";
+                FLOWS.clear();
+                firstServerIp = "";
+                firstServerDomain = "";
+                lastMatchActivity = 0L;
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                        .putString("state", state)
+                        .putString("first_server_ip", "")
+                        .putString("first_server_domain", "")
+                        .putLong("pending_timed_out_at", now).apply();
+                addEvent(context, "لم تتأكد حالة المباراة خلال 25 ثانية؛ أُلغي MATCH_PENDING وعاد التصنيف إلى LOBBY.");
+            }
             if ("MATCH_ACTIVE".equals(state) && lastMatchActivity > 0L
                     && now - lastMatchActivity >= MATCH_IDLE_END_MS) {
                 state = "LOBBY";
+                FLOWS.clear();
+                firstServerIp = "";
+                firstServerDomain = "";
+                lastMatchActivity = 0L;
                 ObservedTrafficStore.setPhase(context, "LOBBY");
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                        .putString("state", state).putLong("match_idle_ended_at", now).apply();
+                        .putString("state", state)
+                        .putString("first_server_ip", "")
+                        .putString("first_server_domain", "")
+                        .putLong("match_idle_ended_at", now).apply();
                 addEvent(context, "عاد التصنيف إلى LOBBY بعد خمول خوادم المباريات المرصودة لمدة 90 ثانية؛ هذا استنتاج زمني.");
             }
         }
@@ -311,10 +332,14 @@ public final class MatchServerTracker {
         synchronized (LOCK) {
             state = "LOBBY";
             FLOWS.clear();
+            firstServerIp = "";
+            firstServerDomain = "";
             lastMatchActivity = 0L;
             ObservedTrafficStore.setPhase(context, "LOBBY");
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .edit().putString("state", state).apply();
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putString("state", state)
+                    .putString("first_server_ip", "")
+                    .putString("first_server_domain", "").apply();
             addEvent(context, "تم إنهاء تسجيل المباراة يدوياً.");
         }
     }
