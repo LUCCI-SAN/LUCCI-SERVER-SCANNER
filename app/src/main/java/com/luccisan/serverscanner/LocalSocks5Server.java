@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Minimal no-auth SOCKS5 relay used as Hev's loopback upstream.
- * TCP CONNECT and UDP ASSOCIATE are supported. No destination is blocked.
+ * TCP CONNECT and UDP ASSOCIATE are supported. Normal traffic passes through; the opt-in fallback experiment can briefly drop only a matched UDP/6001 endpoint.
  */
 final class LocalSocks5Server implements Closeable {
     interface Observer {
