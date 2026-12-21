@@ -55,6 +55,8 @@ public final class MatchServerTracker {
         final long firstSeen;
         final AtomicInteger outbound = new AtomicInteger();
         final AtomicInteger inbound = new AtomicInteger();
+        final AtomicInteger testOutbound = new AtomicInteger();
+        final AtomicInteger testInbound = new AtomicInteger();
         volatile long lastSeen;
 
         Flow(String ip, String domain, long now) {
@@ -151,13 +153,10 @@ public final class MatchServerTracker {
 
         synchronized (LOCK) {
             SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            if (firstServerIp.isEmpty() && "UDP".equals(protocol)) {
-                firstServerIp = ip;
-                firstServerDomain = domain;
-                prefs.edit().putString("first_server_ip", ip)
-                        .putString("first_server_domain", domain).apply();
-                addEvent(context, "أول وجهة مطابقة لنمط خادم المباراة: "
-                        + domain + " (" + ip + ":6001).");
+            if (("BLOCKING".equals(testState) || "OBSERVING".equals(testState))
+                    && now >= testStartedAt && !ip.equals(testIp)) {
+                if ("UDP".equals(protocol)) flow.testOutbound.incrementAndGet();
+                else flow.testInbound.incrementAndGet();
             }
 
             if (!"MATCH_ACTIVE".equals(state)) {
@@ -171,10 +170,16 @@ public final class MatchServerTracker {
                         && now - flow.firstSeen <= MATCH_CONFIRM_WINDOW_MS;
                 if (confirmed) {
                     state = "MATCH_ACTIVE";
+                    if (firstServerIp.isEmpty()) {
+                        firstServerIp = ip;
+                        firstServerDomain = domain;
+                        prefs.edit().putString("first_server_ip", ip)
+                                .putString("first_server_domain", domain).apply();
+                    }
                     prefs.edit().putString("state", state).putLong("match_confirmed_at", now).apply();
                     ObservedTrafficStore.setPhase(context, "MATCH");
-                    addEvent(context, "تأكدت حالة MATCH_ACTIVE: حركة UDP/6001 ثنائية الاتجاه مستمرة إلى "
-                            + domain + " (" + ip + ").");
+                    addEvent(context, "تأكدت حالة MATCH_ACTIVE من تدفق UDP/6001 ثنائي الاتجاه إلى "
+                            + domain + " (" + ip + ")؛ تم تثبيته كأول خادم مباراة مؤكد.");
                     startFallbackTestIfArmed(context);
                 }
             } else {
@@ -194,6 +199,10 @@ public final class MatchServerTracker {
         observeUntil = blockUntil + ALTERNATIVE_OBSERVE_MS;
         testState = "BLOCKING";
         DROPPED_PACKETS.set(0);
+        for (Flow flow : FLOWS.values()) {
+            flow.testOutbound.set(0);
+            flow.testInbound.set(0);
+        }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString("test_state", testState)
                 .putString("test_ip", testIp)
@@ -208,8 +217,8 @@ public final class MatchServerTracker {
 
     private static void checkAlternative(Context context, Flow flow, long now) {
         if (!"BLOCKING".equals(testState) && !"OBSERVING".equals(testState)) return;
-        if (flow.ip.equals(testIp) || flow.firstSeen < testStartedAt) return;
-        if (flow.outbound.get() >= 2 && flow.inbound.get() >= 2) {
+        if (flow.ip.equals(testIp) || DROPPED_PACKETS.get() == 0) return;
+        if (flow.testOutbound.get() >= 2 && flow.testInbound.get() >= 2) {
             testState = "ALTERNATIVE_SEEN";
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putString("test_state", testState)
@@ -250,10 +259,13 @@ public final class MatchServerTracker {
                 addEvent(context, "انتهت نافذة إسقاط الحزم؛ أُعيد تمرير UDP/6001 إلى الخادم الأول.");
             }
             if ("OBSERVING".equals(testState) && now >= observeUntil) {
-                testState = "NO_ALTERNATIVE_OBSERVED";
+                testState = DROPPED_PACKETS.get() == 0
+                        ? "NO_PACKETS_DROPPED" : "NO_ALTERNATIVE_OBSERVED";
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                         .putString("test_state", testState).apply();
-                addEvent(context, "انتهت مهلة الرصد دون مشاهدة تدفق ثنائي الاتجاه إلى خادم مباراة بديل.");
+                addEvent(context, DROPPED_PACKETS.get() == 0
+                        ? "لم تُسقط أي حزمة من الخادم الأول أثناء نافذة الاختبار؛ النتيجة غير حاسمة."
+                        : "أُسقطت حزم من الخادم الأول، لكن لم يُرصد تدفق ثنائي الاتجاه إلى خادم مباراة بديل خلال المهلة.");
             }
             if ("MATCH_PENDING".equals(state) && lastMatchActivity > 0L
                     && now - lastMatchActivity >= 25_000L) {
