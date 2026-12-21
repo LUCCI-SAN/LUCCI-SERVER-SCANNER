@@ -46,6 +46,7 @@ public class DnsMonitorVpnService extends VpnService {
     private static final String TUN_IPV4 = "10.74.0.1";
 
     private volatile boolean running;
+    private volatile String lastFailedTcpEndpoint;
     private ParcelFileDescriptor vpnInterface;
     private LocalSocks5Server socksServer;
     private File hevConfig;
@@ -146,6 +147,23 @@ public class DnsMonitorVpnService extends VpnService {
                 public void onTcpConnected(String address, int port, long connectMillis) {
                     ObservedTrafficStore.recordTcpConnect(
                             DnsMonitorVpnService.this, address, port, connectMillis);
+                    String failed = lastFailedTcpEndpoint;
+                    String connected = address + ":" + port;
+                    if (failed != null && !failed.equals(connected)) {
+                        RelayDiagnostics.event(DnsMonitorVpnService.this,
+                                "مرشح انتقال TCP: نجح الاتصال بوجهة مختلفة " + connected
+                                + " بعد فشل سابق للوجهة " + failed
+                                + ". هذا مؤشر فقط وليس إثبات انتقال خادم المباراة.");
+                    }
+                    lastFailedTcpEndpoint = null;
+                }
+
+                @Override
+                public void onTcpConnectFailed(String address, int port, String reason) {
+                    lastFailedTcpEndpoint = address + ":" + port;
+                    RelayDiagnostics.event(DnsMonitorVpnService.this,
+                            "سُجل فشل TCP إلى " + lastFailedTcpEndpoint
+                            + " (" + reason + "). نراقب الوجهة التالية دون حجب أي اتصال.");
                 }
 
                 @Override
