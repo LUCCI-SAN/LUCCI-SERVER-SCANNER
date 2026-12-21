@@ -17,9 +17,9 @@ import java.util.Queue;
 import java.util.zip.CRC32;
 
 /**
- * Passive, current-session observation of UDP/5111 traffic across all recorded phases.
+ * Passive, current-session observation of UDP/5111 and UDP/6001 traffic across all recorded phases.
  * It shares the relay datagram callback with the general traffic recorder.
- * It never sends probes, drops packets, or stores payload contents.
+ * It records match-phase directional silence intervals; it never sends probes, drops packets, or stores payload contents.
  */
 final class PreMatchUdpProbeTracker {
     private static final String PREFS = "lucci_prematch_udp_probe";
@@ -56,6 +56,18 @@ final class PreMatchUdpProbeTracker {
         long firstRxMs;
         long lastTxNs;
         long lastRxNs;
+        String lastTxPhase = "";
+        String lastRxPhase = "";
+        long rxStall500Count;
+        long rxStall1000Count;
+        long rxStallWithTxActivityCount;
+        long rxStallWithoutTxActivityCount;
+        long rxStallMaxMs;
+        long txStall500Count;
+        long txStall1000Count;
+        long txStallWithRxActivityCount;
+        long txStallWithoutRxActivityCount;
+        long txStallMaxMs;
         long txPackets;
         long rxPackets;
         long lobbyTxPackets;
@@ -146,8 +158,20 @@ final class PreMatchUdpProbeTracker {
                 stats.txMinBytes = Math.min(stats.txMinBytes, payload.length);
                 stats.txMaxBytes = Math.max(stats.txMaxBytes, payload.length);
                 if (stats.firstTxMs == 0L) stats.firstTxMs = nowMs;
+                if ("MATCH".equals(phase) && "MATCH".equals(stats.lastTxPhase)
+                        && stats.lastTxNs > 0L) {
+                    long gapMs = (nowNs - stats.lastTxNs) / 1_000_000L;
+                    if (gapMs >= 500L) {
+                        stats.txStall500Count++;
+                        stats.txStallMaxMs = Math.max(stats.txStallMaxMs, gapMs);
+                        if (stats.lastRxNs > stats.lastTxNs) stats.txStallWithRxActivityCount++;
+                        else stats.txStallWithoutRxActivityCount++;
+                    }
+                    if (gapMs >= 1000L) stats.txStall1000Count++;
+                }
                 addGap(stats.txGapsMs, stats.lastTxNs, nowNs);
                 stats.lastTxNs = nowNs;
+                stats.lastTxPhase = phase;
                 addPending(stats, signature(payload), nowNs);
             } else {
                 if ("MATCH".equals(phase)) stats.matchRxPackets++;
@@ -157,8 +181,20 @@ final class PreMatchUdpProbeTracker {
                 stats.rxMinBytes = Math.min(stats.rxMinBytes, payload.length);
                 stats.rxMaxBytes = Math.max(stats.rxMaxBytes, payload.length);
                 if (stats.firstRxMs == 0L) stats.firstRxMs = nowMs;
+                if ("MATCH".equals(phase) && "MATCH".equals(stats.lastRxPhase)
+                        && stats.lastRxNs > 0L) {
+                    long gapMs = (nowNs - stats.lastRxNs) / 1_000_000L;
+                    if (gapMs >= 500L) {
+                        stats.rxStall500Count++;
+                        stats.rxStallMaxMs = Math.max(stats.rxStallMaxMs, gapMs);
+                        if (stats.lastTxNs > stats.lastRxNs) stats.rxStallWithTxActivityCount++;
+                        else stats.rxStallWithoutTxActivityCount++;
+                    }
+                    if (gapMs >= 1000L) stats.rxStall1000Count++;
+                }
                 addGap(stats.rxGapsMs, stats.lastRxNs, nowNs);
                 stats.lastRxNs = nowNs;
+                stats.lastRxPhase = phase;
                 matchIdenticalPayload(stats, signature(payload), nowNs);
             }
         }
@@ -314,6 +350,16 @@ final class PreMatchUdpProbeTracker {
                 item.put("firstInbound", stats.firstRxMs);
                 addIntervalSummary(item, "txGap", stats.txGapsMs);
                 addIntervalSummary(item, "rxGap", stats.rxGapsMs);
+                item.put("matchRxStall500msCount", stats.rxStall500Count);
+                item.put("matchRxStall1000msCount", stats.rxStall1000Count);
+                item.put("matchRxStallMaxMs", stats.rxStallMaxMs);
+                item.put("matchRxStallWithTxActivityCount", stats.rxStallWithTxActivityCount);
+                item.put("matchRxStallWithoutTxActivityCount", stats.rxStallWithoutTxActivityCount);
+                item.put("matchTxStall500msCount", stats.txStall500Count);
+                item.put("matchTxStall1000msCount", stats.txStall1000Count);
+                item.put("matchTxStallMaxMs", stats.txStallMaxMs);
+                item.put("matchTxStallWithRxActivityCount", stats.txStallWithRxActivityCount);
+                item.put("matchTxStallWithoutRxActivityCount", stats.txStallWithoutRxActivityCount);
                 item.put("identicalPayloadReturnSamples", stats.exactPayloadReturnMs.size());
                 addIntervalSummary(item, "identicalPayloadReturnMs", stats.exactPayloadReturnMs);
                 item.put("interpretation", interpretation(stats));
