@@ -307,6 +307,7 @@ public final class MatchServerTracker {
 
     public static void forceLobby(Context context) {
         if (context == null) return;
+        cancelFallbackTest(context, "انتهت المباراة أو عاد المستخدم إلى الواجهة");
         synchronized (LOCK) {
             state = "LOBBY";
             FLOWS.clear();
