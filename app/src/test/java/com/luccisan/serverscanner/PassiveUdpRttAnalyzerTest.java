@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.Random;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -117,6 +118,21 @@ public class PassiveUdpRttAnalyzerTest {
         assertEquals("INSUFFICIENT_DATA", analyzer.snapshot().verdict);
     }
 
+    @Test
+    public void fortyNineAligned32BitEchoesAreNotEnough() {
+        PassiveUdpRttAnalyzer analyzer = new PassiveUdpRttAnalyzer();
+        for (int i = 0; i < 49; i++) {
+            int token = 0x7135A000 + i * 101;
+            long sentAt = START_NS + i * 100_000_000L;
+            analyzer.onOutbound(payload32(token, i, false), sentAt);
+            analyzer.onInbound(payload32(token, i, true), sentAt + 63_000_000L);
+        }
+
+        PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
+        assertEquals("INSUFFICIENT_DATA", result.verdict);
+        assertEquals(49, result.weak32MatchSamples);
+    }
+
     private static byte[] payload64(long token, int suffix) {
         return ByteBuffer.allocate(16).putLong(token).putInt(suffix).putInt(~suffix).array();
     }
@@ -127,11 +143,9 @@ public class PassiveUdpRttAnalyzerTest {
 
     private static byte[] payload32(int token, int index, boolean response) {
         byte[] data = new byte[40];
+        long seed = 0x51A7D00DL + (response ? 0x31415927L : 0L) + index * 7919L;
+        new Random(seed).nextBytes(data);
         ByteBuffer.wrap(data).putInt(token);
-        ByteBuffer.wrap(data, 4, 4).putInt(response ? 0x55660000 + index : 0x11220000 + index);
-        for (int i = 8; i < data.length; i++) {
-            data[i] = (byte) ((response ? 0x80 : 0x10) + index * 3 + i * 7);
-        }
         return data;
     }
 
