@@ -2,7 +2,7 @@
 
 Android network-diagnostics prototype for One Piece Bounty Rush (OPBR).
 
-## Current engine milestone (0.5.0)
+## Current engine milestone (0.7.0)
 
 - Dark royal-blue, black and silver visual identity with Rob Lucci artwork.
 - Background-setup guide and foreground notification with an explicit stop action.
@@ -22,7 +22,7 @@ Android network-diagnostics prototype for One Piece Bounty Rush (OPBR).
 ## Current routing boundaries
 
 - **IPv4 only is routed through Hev in this milestone.** IPv6 is deliberately not added to the VPN route yet, so IPv6 traffic follows Android's normal network route instead of being silently blackholed.
-- The local SOCKS5 relay is a pass-through bridge. It does not block destinations, modify game packets, decrypt game traffic, or force a server choice.
+- The local SOCKS5 relay normally passes traffic through unchanged. Only after the user explicitly arms Fallback Test can it drop outbound UDP/6001 packets to the first matched candidate for 6 seconds; forwarding is then restored automatically. It does not decrypt game traffic or force the game to accept another server.
 - The Shizuku integration remains optional permission/identity diagnostics only. Shizuku does not provide the VPN packet path.
 - DNS answers and observed IP:port destinations are not proof that an endpoint is a match server. They may belong to login, CDN, telemetry, matchmaking, or other game services.
 - TCP connect time and DNS response time are not OPBR match ping. This app does not currently calculate in-match UDP RTT, packet loss, or server load.
