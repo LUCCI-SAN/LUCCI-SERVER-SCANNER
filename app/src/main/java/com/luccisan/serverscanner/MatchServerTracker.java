@@ -316,12 +316,13 @@ public final class MatchServerTracker {
         synchronized (LOCK) {
             boolean wasActive = "ARMED".equals(testState) || "BLOCKING".equals(testState)
                     || "OBSERVING".equals(testState);
+            if (!wasActive) return;
             testState = "CANCELLED";
             blockUntil = 0L;
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putString("test_state", testState)
                     .putLong("block_until", 0L).apply();
-            if (wasActive) addEvent(context, "أُلغي اختبار الانتقال"
+            addEvent(context, "أُلغي اختبار الانتقال"
                     + (reason == null || reason.trim().isEmpty() ? "." : ": " + reason));
         }
     }
