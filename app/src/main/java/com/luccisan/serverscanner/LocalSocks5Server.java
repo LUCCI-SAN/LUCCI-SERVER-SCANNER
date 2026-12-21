@@ -31,6 +31,7 @@ final class LocalSocks5Server implements Closeable {
     interface Observer {
         void onDestination(String address, int port, String protocol);
         void onTcpConnected(String address, int port, long connectMillis);
+        void onTcpConnectFailed(String address, int port, String reason);
         void onDnsResolved(String domain, String address);
     }
 
@@ -176,12 +177,14 @@ final class LocalSocks5Server implements Closeable {
     private void handleTcpConnect(Socket client, OutputStream clientOutput,
                                   Target target) throws IOException {
         Socket remote = new Socket();
+        String resolvedTarget = target.host;
         try {
             activeTcp.add(remote);
             RelayDiagnostics.increment(RelayDiagnostics.TCP_ATTEMPTS);
             bindToUnderlyingNetwork(remote);
             InetAddress address = resolveAddress(target.host, false);
-            observer.onDestination(address.getHostAddress(), target.port, "TCP");
+            resolvedTarget = address.getHostAddress();
+            observer.onDestination(resolvedTarget, target.port, "TCP");
             remote.setTcpNoDelay(true);
             remote.setKeepAlive(true);
             long connectStarted = System.nanoTime();
@@ -196,9 +199,13 @@ final class LocalSocks5Server implements Closeable {
             relayTcp(client, remote);
         } catch (IOException error) {
             RelayDiagnostics.increment(RelayDiagnostics.TCP_FAILURES);
-            RelayDiagnostics.event(vpn, "TCP failed " + target.host + ":" + target.port + " — "
+            RelayDiagnostics.event(vpn, "TCP failed " + resolvedTarget + ":" + target.port + " — "
                     + error.getClass().getSimpleName()
                     + (error.getMessage() == null ? "" : ": " + error.getMessage()));
+            try {
+                observer.onTcpConnectFailed(resolvedTarget, target.port,
+                        error.getClass().getSimpleName());
+            } catch (RuntimeException ignored) {}
             try { writeReply(clientOutput, 5); } catch (IOException ignored) {}
             try { remote.close(); } catch (IOException ignored) {}
         } finally {
