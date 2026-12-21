@@ -196,7 +196,7 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         c.setPadding(dp(14), dp(14), dp(14), dp(14));
         c.addView(txt("الإحصائيات وسجل المباراة", 17, SILVER, true));
-        TextView explanation = txt("حدد بداية المباراة ونهايتها يدوياً حتى نتمكن من تمييز نشاط الواجهة الرئيسية عن نشاط المباراة. هذا تصنيف زمني مساعد وليس اكتشافاً آلياً لحالة اللعبة.", 11, MUTED, false);
+        TextView explanation = txt("يكتشف التطبيق المباراة تلقائياً من نطاق خادم مطابق للنمط obr-…-act-… مع حركة UDP/6001 ثنائية الاتجاه. يمكنك استخدام الأزرار يدوياً كتصحيح عند الحاجة.", 11, MUTED, false);
         LinearLayout.LayoutParams ep = lp(-1, -2); ep.topMargin = dp(7); c.addView(explanation, ep);
         LinearLayout phases = new LinearLayout(this);
         phases.setGravity(Gravity.CENTER_VERTICAL);
@@ -219,7 +219,8 @@ public class MainActivity extends Activity {
     }
 
     private void setTrafficPhase(String phase) {
-        ObservedTrafficStore.setPhase(this, phase);
+        if ("LOBBY".equals(phase)) MatchServerTracker.forceLobby(this);
+        else ObservedTrafficStore.setPhase(this, phase);
         RelayDiagnostics.event(this, "تم تحديد المرحلة يدوياً: " + ("MATCH".equals(phase) ? "بداية المباراة" : "العودة إلى الواجهة"));
         android.widget.Toast.makeText(this, "تم تحديث مرحلة التسجيل.", android.widget.Toast.LENGTH_SHORT).show();
         showPage(2);
@@ -230,7 +231,9 @@ public class MainActivity extends Activity {
         report.append("LUCCI SERVER SCANNER - تقرير تشخيصي\n");
         report.append("وقت التصدير: ").append(android.text.format.DateFormat.format("yyyy-MM-dd HH:mm:ss", System.currentTimeMillis())).append("\n");
         report.append("المرحلة الحالية: ").append(ObservedTrafficStore.getPhase(this)).append("\n");
-        report.append("حالة المحرك: ").append(ObservedEndpointStore.getStatus(this)).append("\n\n");
+        report.append("حالة المحرك: ").append(ObservedEndpointStore.getStatus(this)).append("\n");
+        report.append("=== اكتشاف المباراة واختبار الانتقال ===\n");
+        report.append(MatchServerTracker.snapshot(this).toString()).append("\n\n");
         JSONArray traffic = ObservedTrafficStore.getDestinations(this);
         report.append("=== وجهات TCP/UDP ===\n");
         for (int i = 0; i < traffic.length(); i++) {
@@ -275,7 +278,7 @@ public class MainActivity extends Activity {
         report.append("UDP tx packets=").append(relay[RelayDiagnostics.UDP_GAME_TO_SERVER_PACKETS])
                 .append(" rx packets=").append(relay[RelayDiagnostics.UDP_SERVER_TO_GAME_PACKETS])
                 .append(" send failures=").append(relay[RelayDiagnostics.UDP_SEND_FAILURES]).append("\n");
-        report.append("\nNote: TCP connect time is not in-game ping. Observed endpoints are not confirmed match servers.\n");
+        report.append("\nNote: Match candidates require an obr-*-act-* DNS mapping and UDP/6001 traffic. MATCH_ACTIVE is a network heuristic, not direct game-state access. Fallback test only drops outbound UDP/6001 to the first candidate for 6 seconds, then restores forwarding; alternative traffic does not prove gameplay recovery. TCP connect time is not in-game ping.\n");
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard != null) {
             clipboard.setPrimaryClip(ClipData.newPlainText("LUCCI diagnostic report", report.toString()));
@@ -557,6 +560,82 @@ public class MainActivity extends Activity {
         discoverySummary.setTextColor(running ? BLUE : MUTED);
         discoveryRows.removeAllViews();
 
+        JSONObject matchSnapshot = MatchServerTracker.snapshot(this);
+        String detectedState = matchSnapshot.optString("state", "LOBBY");
+        String detectedTest = matchSnapshot.optString("testState", "IDLE");
+        String stateLabel = "LOBBY".equals(detectedState) ? "الواجهة / لم تُكتشف مباراة"
+                : "MATCH_PENDING".equals(detectedState) ? "مؤشرات مباراة — جارٍ التأكيد"
+                : "MATCH_ACTIVE".equals(detectedState) ? "تم رصد تدفق مباراة نشط"
+                : detectedState;
+        TextView matchTitle = txt("اكتشاف خوادم المباريات تلقائياً", 14, SILVER, true);
+        discoveryRows.addView(matchTitle);
+        TextView matchStatus = txt("الحالة: " + stateLabel
+                + "\nاختبار الانتقال: " + fallbackTestLabel(detectedTest)
+                + (matchSnapshot.optString("firstServerIp", "").isEmpty() ? ""
+                    : "\nأول خادم مرشح: " + matchSnapshot.optString("firstServerDomain", "")
+                        + " — " + matchSnapshot.optString("firstServerIp", "")),
+                11, "MATCH_ACTIVE".equals(detectedState) ? 0xFF8FC6A0 : 0xFFB9C9E4, false);
+        LinearLayout.LayoutParams matchStatusParams = lp(-1, -2);
+        matchStatusParams.topMargin = dp(6);
+        discoveryRows.addView(matchStatus, matchStatusParams);
+
+        JSONArray matchServers = matchSnapshot.optJSONArray("servers");
+        if (matchServers == null || matchServers.length() == 0) {
+            TextView none = txt("لم يظهر بعد عنوان يجمع بين نطاق obr-…-act-… وحركة UDP/6001.", 10, MUTED, false);
+            LinearLayout.LayoutParams noneParams = lp(-1, -2);
+            noneParams.topMargin = dp(5);
+            discoveryRows.addView(none, noneParams);
+        } else {
+            for (int i = 0; i < matchServers.length(); i++) {
+                JSONObject server = matchServers.optJSONObject(i);
+                if (server == null) continue;
+                String rowText = server.optString("domain") + "  •  " + server.optString("ip")
+                        + ":6001\nUDP صادر: " + server.optInt("outbound")
+                        + "  •  UDP وارد: " + server.optInt("inbound");
+                TextView serverRow = txt(rowText, 11, SILVER, false);
+                serverRow.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL);
+                LinearLayout.LayoutParams serverParams = lp(-1, -2);
+                serverParams.topMargin = dp(6);
+                discoveryRows.addView(serverRow, serverParams);
+            }
+        }
+
+        Button fallbackButton;
+        if ("ARMED".equals(detectedTest) || "BLOCKING".equals(detectedTest)
+                || "OBSERVING".equals(detectedTest)) {
+            fallbackButton = button("إلغاء اختبار الانتقال", false);
+            fallbackButton.setOnClickListener(v -> {
+                MatchServerTracker.cancelFallbackTest(this, "إلغاء من واجهة التطبيق");
+                refreshDiscoveryCard();
+            });
+        } else {
+            fallbackButton = button("تجهيز اختبار الانتقال للمباراة القادمة", false);
+            boolean canArm = !"MATCH_ACTIVE".equals(detectedState)
+                    && !"MATCH_PENDING".equals(detectedState);
+            fallbackButton.setEnabled(canArm && ObservedEndpointStore.isRunning(this));
+            fallbackButton.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                    .setTitle("اختبار انتقال الخادم")
+                    .setMessage("بعد تأكيد المباراة، سيُسقط التطبيق حزم UDP/6001 المتجهة إلى أول خادم مباراة مرشح لمدة 6 ثوانٍ فقط، ثم يعيد تمريرها تلقائياً. قد يؤدي ذلك إلى انقطاع المباراة أو خسارتها. سيبحث التطبيق عن تدفق ثنائي الاتجاه إلى خادم بديل، لكن ذلك لا يضمن أن اللعب استمر بنجاح. فعّل الاختبار فقط عندما تقبل هذه المخاطرة.")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("تفعيل للاختبار القادم", (dialog, which) -> {
+                        boolean armed = MatchServerTracker.armFallbackTest(this);
+                        android.widget.Toast.makeText(this,
+                                armed ? "تم تجهيز الاختبار. سيبدأ بعد اكتشاف المباراة تلقائياً."
+                                        : "شغّل المحرك وانتظر العودة إلى الواجهة قبل تجهيز الاختبار.",
+                                android.widget.Toast.LENGTH_LONG).show();
+                        refreshDiscoveryCard();
+                    }).show());
+        }
+        LinearLayout.LayoutParams fallbackParams = lp(-1, 46);
+        fallbackParams.topMargin = dp(10);
+        discoveryRows.addView(fallbackButton, fallbackParams);
+
+        Button refreshMatchButton = button("تحديث حالة الاكتشاف", true);
+        LinearLayout.LayoutParams refreshMatchParams = lp(-1, 42);
+        refreshMatchParams.topMargin = dp(7);
+        discoveryRows.addView(refreshMatchButton, refreshMatchParams);
+        refreshMatchButton.setOnClickListener(v -> refreshDiscoveryCard());
+
         long[] relay = RelayDiagnostics.snapshot(this);
         TextView relayTitle = txt("تشخيص مرور البيانات عبر SOCKS5", 13, SILVER, true);
         discoveryRows.addView(relayTitle);
@@ -736,6 +815,16 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    private String fallbackTestLabel(String state) {
+        if ("ARMED".equals(state)) return "مجهّز — ينتظر اكتشاف المباراة";
+        if ("BLOCKING".equals(state)) return "إسقاط محدود لحزم الخادم الأول";
+        if ("OBSERVING".equals(state)) return "إعادة المرور ومراقبة البديل";
+        if ("ALTERNATIVE_SEEN".equals(state)) return "رُصد تدفق إلى خادم بديل";
+        if ("NO_ALTERNATIVE_OBSERVED".equals(state)) return "لم يُرصد خادم بديل ضمن المهلة";
+        if ("CANCELLED".equals(state)) return "أُلغي";
+        return "غير مفعّل";
+    }
 
     private boolean hasRecentUdpReply(JSONArray entries, String address, int port,
                                       long outboundLastSeen) {
