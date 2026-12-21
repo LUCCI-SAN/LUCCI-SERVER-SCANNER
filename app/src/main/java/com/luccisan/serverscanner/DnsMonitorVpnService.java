@@ -38,6 +38,8 @@ import java.util.concurrent.Executors;
 public class DnsMonitorVpnService extends VpnService {
     public static final String ACTION_START = "com.luccisan.serverscanner.DNS_START";
     public static final String ACTION_STOP = "com.luccisan.serverscanner.DNS_STOP";
+    public static final String ACTION_MATCH_START = "com.luccisan.serverscanner.MATCH_START";
+    public static final String ACTION_MATCH_END = "com.luccisan.serverscanner.MATCH_END";
     private static final String OPBR_PACKAGE = "com.bandainamcoent.opbrww";
     private static final String CHANNEL_ID = "lucci_dns_monitor";
     private static final int NOTIFICATION_ID = 7314;
@@ -84,6 +86,15 @@ public class DnsMonitorVpnService extends VpnService {
             stopMonitor();
             stopSelf();
             return START_NOT_STICKY;
+        }
+        if (ACTION_MATCH_START.equals(action) || ACTION_MATCH_END.equals(action)) {
+            String phase = ACTION_MATCH_START.equals(action) ? "MATCH" : "LOBBY";
+            ObservedTrafficStore.setPhase(this, phase);
+            if (running) {
+                NotificationManager manager = getSystemService(NotificationManager.class);
+                if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
+            }
+            return START_STICKY;
         }
         if (!running) startMonitor();
         return START_STICKY;
@@ -419,14 +430,22 @@ public class DnsMonitorVpnService extends VpnService {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        Intent stop = new Intent(this, DnsMonitorVpnService.class);
-        stop.setAction(ACTION_STOP);
-        PendingIntent stopPending = PendingIntent.getService(this, 7315, stop, flags);
+        Intent matchStart = new Intent(this, DnsMonitorVpnService.class);
+        matchStart.setAction(ACTION_MATCH_START);
+        PendingIntent matchStartPending = PendingIntent.getService(this, 7316, matchStart, flags);
+        Intent matchEnd = new Intent(this, DnsMonitorVpnService.class);
+        matchEnd.setAction(ACTION_MATCH_END);
+        PendingIntent matchEndPending = PendingIntent.getService(this, 7317, matchEnd, flags);
+        boolean inMatch = "MATCH".equals(ObservedTrafficStore.getPhase(this));
         return builder.setSmallIcon(android.R.drawable.ic_menu_info_details)
                 .setContentTitle("LUCCI — محرك VPN")
-                .setContentText("تمرير TCP/UDP لـ OPBR عبر النفق. لا يوجد حجب للخوادم.")
+                .setContentText(inMatch
+                        ? "تسجيل المباراة نشط — اضغط إنهاء المباراة عند العودة."
+                        : "المراقبة تعمل — اضغط بدء المباراة عند دخول المعركة.")
                 .setContentIntent(content)
-                .addAction(android.R.drawable.ic_media_pause, "إيقاف المراقبة", stopPending)
+                .addAction(android.R.drawable.ic_media_play, "بدء المباراة", matchStartPending)
+                .addAction(android.R.drawable.ic_media_pause, "إنهاء المباراة", matchEndPending)
+                .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build();
     }
