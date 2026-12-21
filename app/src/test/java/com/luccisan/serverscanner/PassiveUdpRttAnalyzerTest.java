@@ -1,0 +1,152 @@
+package com.luccisan.serverscanner;
+
+import org.junit.Test;
+
+import java.nio.ByteBuffer;
+import java.util.Arrays;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+public class PassiveUdpRttAnalyzerTest {
+    private static final long START_NS = 10_000_000_000L;
+
+    @Test
+    public void unique64BitEchoesProduceFeasibleMeasurement() {
+        PassiveUdpRttAnalyzer analyzer = new PassiveUdpRttAnalyzer();
+        for (int i = 0; i < 25; i++) {
+            long token = 0x7A31B4C500000000L + i * 7919L;
+            long sentAt = START_NS + i * 100_000_000L;
+            analyzer.onOutbound(payload64(token, 0x11220000 + i), sentAt);
+            analyzer.onInbound(reply64(token, 0x55660000 + i), sentAt + 47_000_000L);
+        }
+
+        PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
+        assertEquals("MEASUREMENT_FEASIBLE", result.verdict);
+        assertEquals("UNIQUE_64_BIT_TOKEN_ECHO", result.basis);
+        assertTrue(result.strong64MatchSamples >= 20);
+        assertEquals(47L, result.selectedMedianRttMs);
+        assertEquals(47L, result.selectedP95RttMs);
+    }
+
+    @Test
+    public void aligned32BitEchoesAreAcceptedOnlyAtHigherThreshold() {
+        PassiveUdpRttAnalyzer analyzer = new PassiveUdpRttAnalyzer();
+        for (int i = 0; i < 55; i++) {
+            int token = 0x7135A000 + i * 101;
+            long sentAt = START_NS + i * 100_000_000L;
+            analyzer.onOutbound(payload32(token, i, false), sentAt);
+            analyzer.onInbound(payload32(token, i, true), sentAt + 63_000_000L);
+        }
+
+        PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
+        assertEquals("MEASUREMENT_FEASIBLE", result.verdict);
+        assertEquals("UNIQUE_ALIGNED_32_BIT_TOKEN_ECHO", result.basis);
+        assertTrue(result.weak32MatchSamples >= 50);
+        assertTrue(result.strong64MatchSamples < 20);
+        assertEquals(63L, result.selectedMedianRttMs);
+    }
+
+    @Test
+    public void repeatedStaticFieldsDoNotCreateFalseRttSamples() {
+        PassiveUdpRttAnalyzer analyzer = new PassiveUdpRttAnalyzer();
+        for (int i = 0; i < 70; i++) {
+            long sentAt = START_NS + i * 100_000_000L;
+            analyzer.onOutbound(payloadWithStaticHeader(i, false), sentAt);
+            analyzer.onInbound(payloadWithStaticHeader(i, true), sentAt + 35_000_000L);
+        }
+
+        PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
+        assertEquals("MEASUREMENT_NOT_FEASIBLE", result.verdict);
+        assertEquals(0, result.strong64MatchSamples);
+        assertEquals(0, result.weak32MatchSamples);
+        assertTrue(result.strong64AmbiguousOutboundTokens > 0);
+        assertTrue(result.weak32AmbiguousOutboundTokens > 0);
+    }
+
+    @Test
+    public void inboundPacketMatchingMultipleRequestsIsRejectedAsAmbiguous() {
+        PassiveUdpRttAnalyzer analyzer = new PassiveUdpRttAnalyzer();
+        long first = 0x7A31B4C500000111L;
+        long second = 0x6B42C5D600000222L;
+        analyzer.onOutbound(payload64(first, 0x10203040), START_NS);
+        analyzer.onOutbound(payload64(second, 0x50607080), START_NS + 10_000_000L);
+        analyzer.onInbound(join(reply64(first, 0x11111111), reply64(second, 0x22222222)),
+                START_NS + 80_000_000L);
+
+        PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
+        assertEquals(0, result.strong64MatchSamples);
+        assertTrue(result.strong64AmbiguousInboundPackets > 0);
+    }
+
+    @Test
+    public void unrelatedTrafficAndPacketSpacingNeverBecomeRtt() {
+        PassiveUdpRttAnalyzer analyzer = new PassiveUdpRttAnalyzer();
+        analyzer.onOutbound(payload64(0x7A31B4C500000333L, 0x01020304), START_NS);
+        analyzer.onInbound(payload64(0x6B42C5D600000444L, 0x05060708),
+                START_NS + 1_500_000_000L);
+
+        PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
+        assertEquals(0, result.strong64MatchSamples);
+        assertEquals(0, result.weak32MatchSamples);
+        assertEquals("INSUFFICIENT_DATA", result.verdict);
+    }
+
+    @Test
+    public void expiredRequestCannotBeMatchedLater() {
+        PassiveUdpRttAnalyzer analyzer = new PassiveUdpRttAnalyzer();
+        long token = 0x7A31B4C500000555L;
+        analyzer.onOutbound(payload64(token, 0x01020304), START_NS);
+        analyzer.onInbound(reply64(token, 0x05060708), START_NS + 6_000_000_000L);
+
+        PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
+        assertEquals(0, result.strong64MatchSamples);
+        assertTrue(result.strong64ExpiredRequests > 0);
+    }
+
+    @Test
+    public void fewerThanRequiredIndependentEchoesRemainInconclusive() {
+        PassiveUdpRttAnalyzer analyzer = new PassiveUdpRttAnalyzer();
+        for (int i = 0; i < 5; i++) {
+            long token = 0x7A31B4C500000666L + i * 313L;
+            long sentAt = START_NS + i * 100_000_000L;
+            analyzer.onOutbound(payload64(token, 0x01020300 + i), sentAt);
+            analyzer.onInbound(reply64(token, 0x05060700 + i), sentAt + 40_000_000L);
+        }
+
+        assertEquals("INSUFFICIENT_DATA", analyzer.snapshot().verdict);
+    }
+
+    private static byte[] payload64(long token, int suffix) {
+        return ByteBuffer.allocate(16).putLong(token).putInt(suffix).putInt(~suffix).array();
+    }
+
+    private static byte[] reply64(long token, int suffix) {
+        return ByteBuffer.allocate(16).putLong(token).putInt(suffix).putInt(suffix ^ 0x55AA55AA).array();
+    }
+
+    private static byte[] payload32(int token, int index, boolean response) {
+        byte[] data = new byte[40];
+        ByteBuffer.wrap(data).putInt(token);
+        ByteBuffer.wrap(data, 4, 4).putInt(response ? 0x55660000 + index : 0x11220000 + index);
+        for (int i = 8; i < data.length; i++) {
+            data[i] = (byte) ((response ? 0x80 : 0x10) + index * 3 + i * 7);
+        }
+        return data;
+    }
+
+    private static byte[] payloadWithStaticHeader(int index, boolean response) {
+        byte[] data = new byte[40];
+        ByteBuffer.wrap(data).putLong(0x1020304050607080L);
+        for (int i = 8; i < data.length; i++) {
+            data[i] = (byte) ((response ? 0x70 : 0x20) + index * 5 + i * 3);
+        }
+        return data;
+    }
+
+    private static byte[] join(byte[] first, byte[] second) {
+        byte[] out = Arrays.copyOf(first, first.length + second.length);
+        System.arraycopy(second, 0, out, first.length, second.length);
+        return out;
+    }
+}

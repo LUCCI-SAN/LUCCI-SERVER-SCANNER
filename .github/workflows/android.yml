@@ -44,6 +44,9 @@ jobs:
             --output app/libs/hev-socks5-tunnel.aar
           echo "1bbdf035cf1185bcff63a3c8396b4949cff8cf385023d3f4d16dff786902ad34  app/libs/hev-socks5-tunnel.aar" | sha256sum --check
 
+      - name: Run passive RTT correlation unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest --stacktrace
+
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
 

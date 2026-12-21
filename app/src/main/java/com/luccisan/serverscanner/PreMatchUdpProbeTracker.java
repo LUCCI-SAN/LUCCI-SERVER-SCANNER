@@ -50,6 +50,7 @@ final class PreMatchUdpProbeTracker {
         final String ip;
         final int port;
         String domain = "";
+        final PassiveUdpRttAnalyzer passiveRttAnalyzer = new PassiveUdpRttAnalyzer();
         long firstSeenMs;
         long lastSeenMs;
         long firstTxMs;
@@ -196,6 +197,11 @@ final class PreMatchUdpProbeTracker {
                 stats.lastRxNs = nowNs;
                 stats.lastRxPhase = phase;
                 matchIdenticalPayload(stats, signature(payload), nowNs);
+            }
+            if (port == MATCH_PORT && "MATCH".equals(phase)
+                    && MatchServerTracker.isMatchDomain(stats.domain)) {
+                if (outbound) stats.passiveRttAnalyzer.onOutbound(payload, nowNs);
+                else stats.passiveRttAnalyzer.onInbound(payload, nowNs);
             }
         }
     }
@@ -363,11 +369,127 @@ final class PreMatchUdpProbeTracker {
                 item.put("identicalPayloadReturnSamples", stats.exactPayloadReturnMs.size());
                 addIntervalSummary(item, "identicalPayloadReturnMs", stats.exactPayloadReturnMs);
                 item.put("interpretation", interpretation(stats));
+                if (stats.port == MATCH_PORT) {
+                    item.put("passiveRtt", rttSnapshot(stats.passiveRttAnalyzer.snapshot()));
+                }
                 endpoints.put(item);
             }
             result.put("endpoints", endpoints);
+            result.put("matchRttFeasibility", buildMatchRttFeasibilityLocked());
         } catch (JSONException ignored) { }
         return result;
+    }
+
+    static JSONObject matchRttFeasibilitySnapshot() {
+        synchronized (LOCK) {
+            return buildMatchRttFeasibilityLocked();
+        }
+    }
+
+    private static JSONObject buildMatchRttFeasibilityLocked() {
+        JSONObject summary = new JSONObject();
+        JSONArray candidates = new JSONArray();
+        int observedUdp6001 = 0;
+        int mappedCandidates = 0;
+        boolean anyFeasible = false;
+        boolean anyEnoughData = false;
+        try {
+            for (EndpointStats stats : ENDPOINTS.values()) {
+                if (stats.port != MATCH_PORT) continue;
+                observedUdp6001++;
+                if (!MatchServerTracker.isMatchDomain(stats.domain)) continue;
+                mappedCandidates++;
+
+                PassiveUdpRttAnalyzer.Snapshot sample = stats.passiveRttAnalyzer.snapshot();
+                if ("MEASUREMENT_FEASIBLE".equals(sample.verdict)) anyFeasible = true;
+                if (sample.enoughPackets) anyEnoughData = true;
+
+                JSONObject endpoint = new JSONObject();
+                endpoint.put("ip", stats.ip);
+                endpoint.put("domain", stats.domain);
+                endpoint.put("status", sample.verdict);
+                endpoint.put("basis", sample.basis);
+                endpoint.put("reason", sample.reason);
+                endpoint.put("outboundPacketsAnalyzed", sample.outboundPackets);
+                endpoint.put("inboundPacketsAnalyzed", sample.inboundPackets);
+                endpoint.put("strong64BitMatchedSamples", sample.strong64MatchSamples);
+                endpoint.put("weak32BitMatchedSamples", sample.weak32MatchSamples);
+                endpoint.put("strong64BitAmbiguousOutboundTokens", sample.strong64AmbiguousOutboundTokens);
+                endpoint.put("strong64BitAmbiguousInboundPackets", sample.strong64AmbiguousInboundPackets);
+                endpoint.put("weak32BitAmbiguousOutboundTokens", sample.weak32AmbiguousOutboundTokens);
+                endpoint.put("weak32BitAmbiguousInboundPackets", sample.weak32AmbiguousInboundPackets);
+                endpoint.put("strong64BitExpiredRequests", sample.strong64ExpiredRequests);
+                endpoint.put("weak32BitExpiredRequests", sample.weak32ExpiredRequests);
+                endpoint.put("strong64BitPendingTokens", sample.strong64PendingTokens);
+                endpoint.put("weak32BitPendingTokens", sample.weak32PendingTokens);
+                endpoint.put("selectedRttMinMs", sample.selectedMinRttMs);
+                endpoint.put("selectedRttMedianMs", sample.selectedMedianRttMs);
+                endpoint.put("selectedRttP95Ms", sample.selectedP95RttMs);
+                endpoint.put("selectedRttMaxMs", sample.selectedMaxRttMs);
+                candidates.put(endpoint);
+            }
+
+            String status;
+            String reason;
+            if (anyFeasible) {
+                status = "MEASUREMENT_FEASIBLE";
+                reason = "وجد التطبيق مرشحاً واحداً على الأقل يحقق عتبة مطابقة الطلب/الرد الفريدة.";
+            } else if (anyEnoughData) {
+                status = "MEASUREMENT_NOT_FEASIBLE";
+                reason = "اكتملت عينة الحركة على خادم مباراة مرتبط بـ DNS الحالي، لكن لا توجد مطابقة موثوقة بالعدد المطلوب.";
+            } else {
+                status = "INSUFFICIENT_DATA";
+                reason = mappedCandidates == 0
+                        ? "لم يُرصد بعد خادم UDP/6001 مرتبطاً بنطاق مباراة من DNS في الجلسة الحالية."
+                        : "لم تصل حركة الخوادم المرتبطة إلى الحد الأدنى المطلوب في الاتجاهين.";
+            }
+
+            summary.put("status", status);
+            summary.put("reason", reason);
+            summary.put("method", "PASSIVE_UNIQUE_TOKEN_ECHO_CORRELATION");
+            summary.put("observedUdp6001Endpoints", observedUdp6001);
+            summary.put("dnsMappedMatchEndpoints", mappedCandidates);
+            summary.put("minimumPacketsPerDirection", PassiveUdpRttAnalyzer.MIN_PACKETS_PER_DIRECTION);
+            summary.put("strong64BitTokenBytes", PassiveUdpRttAnalyzer.STRONG_TOKEN_BYTES);
+            summary.put("strong64BitScanFirstBytes", PassiveUdpRttAnalyzer.STRONG_SCAN_BYTES);
+            summary.put("strong64BitMinimumMatchedSamples", PassiveUdpRttAnalyzer.STRONG_MIN_MATCHES);
+            summary.put("weak32BitTokenBytes", PassiveUdpRttAnalyzer.WEAK_TOKEN_BYTES);
+            summary.put("weak32BitScanFirstBytes", PassiveUdpRttAnalyzer.WEAK_SCAN_BYTES);
+            summary.put("weak32BitScanStepBytes", PassiveUdpRttAnalyzer.WEAK_SCAN_STEP);
+            summary.put("weak32BitMinimumMatchedSamples", PassiveUdpRttAnalyzer.WEAK_MIN_MATCHES);
+            summary.put("activeProbesSent", false);
+            summary.put("packetsBlockedOrDelayed", false);
+            summary.put("payloadContentsStored", false);
+            summary.put("tcpConnectTimingUsedAsRtt", false);
+            summary.put("packetSpacingUsedAsRtt", false);
+            summary.put("endpoints", candidates);
+            summary.put("limitations", "الفحص يلتقط فقط معرفات 64-bit ضمن أول 256 بايت، أو معرفات 32-bit مصطفّة كل 4 بايت ضمن أول 64 بايت. النتيجة الإيجابية مرشح ارتباط قوي وليست توثيقاً لمعنى بروتوكول اللعبة، وزمن RTT المقاس يشمل عبء الوسيط المحلي. النتيجة السلبية تستبعد هذين النمطين السلبيين فقط ولا تثبت استحالة كل بروتوكول مشفر أو تنسيق آخر.");
+        } catch (JSONException ignored) { }
+        return summary;
+    }
+
+    private static JSONObject rttSnapshot(PassiveUdpRttAnalyzer.Snapshot sample) {
+        JSONObject item = new JSONObject();
+        try {
+            item.put("status", sample.verdict);
+            item.put("basis", sample.basis);
+            item.put("reason", sample.reason);
+            item.put("outboundPacketsAnalyzed", sample.outboundPackets);
+            item.put("inboundPacketsAnalyzed", sample.inboundPackets);
+            item.put("strong64BitMatchedSamples", sample.strong64MatchSamples);
+            item.put("weak32BitMatchedSamples", sample.weak32MatchSamples);
+            item.put("strong64BitAmbiguousOutboundTokens", sample.strong64AmbiguousOutboundTokens);
+            item.put("strong64BitAmbiguousInboundPackets", sample.strong64AmbiguousInboundPackets);
+            item.put("weak32BitAmbiguousOutboundTokens", sample.weak32AmbiguousOutboundTokens);
+            item.put("weak32BitAmbiguousInboundPackets", sample.weak32AmbiguousInboundPackets);
+            item.put("strong64BitExpiredRequests", sample.strong64ExpiredRequests);
+            item.put("weak32BitExpiredRequests", sample.weak32ExpiredRequests);
+            item.put("selectedRttMinMs", sample.selectedMinRttMs);
+            item.put("selectedRttMedianMs", sample.selectedMedianRttMs);
+            item.put("selectedRttP95Ms", sample.selectedP95RttMs);
+            item.put("selectedRttMaxMs", sample.selectedMaxRttMs);
+        } catch (JSONException ignored) { }
+        return item;
     }
 
     private static String interpretation(EndpointStats stats) {

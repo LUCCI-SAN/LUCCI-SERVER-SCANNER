@@ -235,6 +235,8 @@ public class MainActivity extends Activity {
         report.append("=== اكتشاف المباراة واختبار الانتقال ===\n");
         report.append(MatchServerTracker.snapshot(this).toString()).append("\n\n");
         PreMatchUdpProbeTracker.flush(this);
+        report.append("=== قرار قابلية قياس RTT السلبي لخوادم المباراة ===\n");
+        report.append(PreMatchUdpProbeTracker.matchRttFeasibilitySnapshot().toString()).append("\n\n");
         report.append("=== التحليل السلبي لحركة UDP/5111 وUDP/6001 ===\n");
         report.append(PreMatchUdpProbeTracker.snapshot(this).toString()).append("\n\n");
         JSONArray traffic = ObservedTrafficStore.getDestinations(this);
