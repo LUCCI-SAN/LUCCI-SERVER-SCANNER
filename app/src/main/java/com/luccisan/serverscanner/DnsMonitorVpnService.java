@@ -40,6 +40,8 @@ public class DnsMonitorVpnService extends VpnService {
     public static final String ACTION_STOP = "com.luccisan.serverscanner.DNS_STOP";
     public static final String ACTION_MATCH_START = "com.luccisan.serverscanner.MATCH_START";
     public static final String ACTION_MATCH_END = "com.luccisan.serverscanner.MATCH_END";
+    public static final String ACTION_FALLBACK_TEST_ARM = "com.luccisan.serverscanner.FALLBACK_TEST_ARM";
+    public static final String ACTION_FALLBACK_TEST_CANCEL = "com.luccisan.serverscanner.FALLBACK_TEST_CANCEL";
     private static final String OPBR_PACKAGE = "com.bandainamcoent.opbrww";
     private static final String CHANNEL_ID = "lucci_dns_monitor";
     private static final int NOTIFICATION_ID = 7314;
@@ -73,7 +75,8 @@ public class DnsMonitorVpnService extends VpnService {
             }
             try {
                 ObservedTrafficStore.recordEngineStats(DnsMonitorVpnService.this, HevTunnel.stats());
-            RelayDiagnostics.flush(DnsMonitorVpnService.this);
+                MatchServerTracker.tick(DnsMonitorVpnService.this);
+                RelayDiagnostics.flush(DnsMonitorVpnService.this);
             } catch (Throwable ignored) {
             }
             watchdogHandler.postDelayed(this, 500);
@@ -88,9 +91,29 @@ public class DnsMonitorVpnService extends VpnService {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (ACTION_FALLBACK_TEST_ARM.equals(action)) {
+            boolean armed = MatchServerTracker.armFallbackTest(this);
+            RelayDiagnostics.event(this, armed
+                    ? "تم تجهيز اختبار الانتقال من الإشعار."
+                    : "تعذر تجهيز اختبار الانتقال: شغّل المحرك وابدأ الاختبار من الواجهة أثناء LOBBY.");
+            if (running) {
+                NotificationManager manager = getSystemService(NotificationManager.class);
+                if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
+            }
+            return START_STICKY;
+        }
+        if (ACTION_FALLBACK_TEST_CANCEL.equals(action)) {
+            MatchServerTracker.cancelFallbackTest(this, "طلب الإلغاء من الإشعار");
+            if (running) {
+                NotificationManager manager = getSystemService(NotificationManager.class);
+                if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
+            }
+            return START_STICKY;
+        }
         if (ACTION_MATCH_START.equals(action) || ACTION_MATCH_END.equals(action)) {
             String phase = ACTION_MATCH_START.equals(action) ? "MATCH" : "LOBBY";
-            ObservedTrafficStore.setPhase(this, phase);
+            if (ACTION_MATCH_END.equals(action)) MatchServerTracker.forceLobby(this);
+            else ObservedTrafficStore.setPhase(this, phase);
             if (running) {
                 NotificationManager manager = getSystemService(NotificationManager.class);
                 if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
@@ -134,6 +157,9 @@ public class DnsMonitorVpnService extends VpnService {
             // interfaces, then advertise loopback to Hev so its relay packets do
             // not get routed back into the VPN's default IPv4 route.
             RelayDiagnostics.beginSession(this);
+            ObservedEndpointStore.beginSession(this);
+            ObservedTrafficStore.beginSession(this);
+            MatchServerTracker.beginSession(this);
             pendingSocks = new LocalSocks5Server(this, underlying,
                     InetAddress.getByName("0.0.0.0"),
                     new LocalSocks5Server.Observer() {
@@ -141,6 +167,13 @@ public class DnsMonitorVpnService extends VpnService {
                 public void onDestination(String address, int port, String protocol) {
                     ObservedTrafficStore.record(DnsMonitorVpnService.this,
                             address, port, protocol);
+                    MatchServerTracker.onObservedTraffic(DnsMonitorVpnService.this,
+                            address, port, protocol);
+                }
+
+                @Override
+                public boolean shouldDropUdp(String address, int port) {
+                    return MatchServerTracker.shouldDropUdp(address, port);
                 }
 
                 @Override
@@ -169,6 +202,7 @@ public class DnsMonitorVpnService extends VpnService {
                 @Override
                 public void onDnsResolved(String domain, String address) {
                     ObservedEndpointStore.record(DnsMonitorVpnService.this, domain, address);
+                    MatchServerTracker.onDnsResolved(DnsMonitorVpnService.this, domain, address);
                     probeEndpoint(address);
                 }
             });
@@ -219,8 +253,6 @@ public class DnsMonitorVpnService extends VpnService {
             hevConfig = config;
             probeExecutor = Executors.newFixedThreadPool(2);
             probedIps.clear();
-            ObservedEndpointStore.beginSession(this);
-            ObservedTrafficStore.beginSession(this);
             running = true;
             ObservedEndpointStore.setState(this, true,
                     "محرك VPN يعمل: تمرير TCP/UDP لـ OPBR عبر Hev دون حجب الخوادم. IPv4 فقط حالياً.");
@@ -414,6 +446,7 @@ public class DnsMonitorVpnService extends VpnService {
 
     private void stopMonitor() {
         running = false;
+        MatchServerTracker.cancelFallbackTest(this, "تم إيقاف محرك VPN");
         stopEngineResources();
         ObservedEndpointStore.setState(this, false, "المراقبة متوقفة");
         stopForeground(true);
@@ -454,6 +487,9 @@ public class DnsMonitorVpnService extends VpnService {
         Intent matchEnd = new Intent(this, DnsMonitorVpnService.class);
         matchEnd.setAction(ACTION_MATCH_END);
         PendingIntent matchEndPending = PendingIntent.getService(this, 7317, matchEnd, flags);
+        Intent fallbackTest = new Intent(this, DnsMonitorVpnService.class);
+        fallbackTest.setAction(ACTION_FALLBACK_TEST_ARM);
+        PendingIntent fallbackTestPending = PendingIntent.getService(this, 7318, fallbackTest, flags);
         boolean inMatch = "MATCH".equals(ObservedTrafficStore.getPhase(this));
         return builder.setSmallIcon(android.R.drawable.ic_menu_info_details)
                 .setContentTitle("LUCCI — محرك VPN")
@@ -463,6 +499,7 @@ public class DnsMonitorVpnService extends VpnService {
                 .setContentIntent(content)
                 .addAction(android.R.drawable.ic_media_play, "بدء المباراة", matchStartPending)
                 .addAction(android.R.drawable.ic_media_pause, "إنهاء المباراة", matchEndPending)
+                .addAction(android.R.drawable.ic_media_ff, "تجهيز اختبار الانتقال", fallbackTestPending)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build();
