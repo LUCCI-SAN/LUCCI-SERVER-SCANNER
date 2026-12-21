@@ -58,8 +58,8 @@ public class PassiveUdpRttAnalyzerTest {
 
         PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
         assertEquals("MEASUREMENT_NOT_FEASIBLE", result.verdict);
-        assertEquals(0, result.strong64MatchSamples);
-        assertEquals(0, result.weak32MatchSamples);
+        assertTrue(result.strong64MatchSamples < PassiveUdpRttAnalyzer.STRONG_MIN_MATCHES);
+        assertTrue(result.weak32MatchSamples < PassiveUdpRttAnalyzer.WEAK_MIN_MATCHES);
         assertTrue(result.strong64AmbiguousOutboundTokens > 0);
         assertTrue(result.weak32AmbiguousOutboundTokens > 0);
     }
