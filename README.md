@@ -52,3 +52,7 @@ The Hev 2.21.0 AAR is downloaded during CI and verified against its pinned SHA-2
 - In-match UDP latency and packet-loss measurements.
 - A conservative endpoint-quality policy.
 - Any automatic allow/block decision.
+
+## Version 0.6.1
+- Added persistent notification actions to mark match start and match end without opening the app.
+- The VPN engine remains active until the user stops it from the app.
