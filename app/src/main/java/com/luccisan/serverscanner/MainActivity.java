@@ -821,7 +821,8 @@ public class MainActivity extends Activity {
         if ("BLOCKING".equals(state)) return "إسقاط محدود لحزم الخادم الأول";
         if ("OBSERVING".equals(state)) return "إعادة المرور ومراقبة البديل";
         if ("ALTERNATIVE_SEEN".equals(state)) return "رُصد تدفق إلى خادم بديل";
-        if ("NO_ALTERNATIVE_OBSERVED".equals(state)) return "لم يُرصد خادم بديل ضمن المهلة";
+        if ("NO_ALTERNATIVE_OBSERVED".equals(state)) return "أُسقطت حزم ولم يُرصد بديل ضمن المهلة";
+        if ("NO_PACKETS_DROPPED".equals(state)) return "لم تُسقط حزم — الاختبار غير حاسم";
         if ("CANCELLED".equals(state)) return "أُلغي";
         return "غير مفعّل";
     }
