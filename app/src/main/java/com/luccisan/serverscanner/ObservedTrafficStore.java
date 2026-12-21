@@ -22,6 +22,7 @@ public final class ObservedTrafficStore {
                 .putLong("tx_bytes", 0)
                 .putLong("rx_packets", 0)
                 .putLong("rx_bytes", 0)
+                .putString("phase", "LOBBY")
                 .apply();
     }
 
@@ -51,6 +52,9 @@ public final class ObservedTrafficStore {
                     if (!session.equals(item.optString("lastSession", ""))) sessions++;
                     item.put("lastSeen", now);
                     item.put("observations", item.optInt("observations", 0) + 1);
+                    String phase = prefs.getString("phase", "LOBBY");
+                    String phaseKey = "MATCH".equals(phase) ? "matchObservations" : "lobbyObservations";
+                    item.put(phaseKey, item.optInt(phaseKey, 0) + 1);
                     item.put("sessionsSeen", sessions);
                     item.put("lastSession", session);
                 } catch (JSONException ignored) {}
@@ -70,6 +74,8 @@ public final class ObservedTrafficStore {
                 item.put("firstSeen", now);
                 item.put("lastSeen", now);
                 item.put("observations", 1);
+                String phase = prefs.getString("phase", "LOBBY");
+                item.put("MATCH".equals(phase) ? "matchObservations" : "lobbyObservations", 1);
                 item.put("sessionsSeen", 1);
                 item.put("lastSession", session);
                 next.put(item);
@@ -114,6 +120,19 @@ public final class ObservedTrafficStore {
             next.put(item);
         }
         prefs.edit().putString(KEY_DESTINATIONS, next.toString()).apply();
+    }
+
+    public static void setPhase(Context context, String phase) {
+        if (context == null) return;
+        String safe = "MATCH".equals(phase) ? "MATCH" : "LOBBY";
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString("phase", safe).apply();
+    }
+
+    public static String getPhase(Context context) {
+        if (context == null) return "LOBBY";
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString("phase", "LOBBY");
     }
 
     public static void recordEngineStats(Context context, long[] stats) {

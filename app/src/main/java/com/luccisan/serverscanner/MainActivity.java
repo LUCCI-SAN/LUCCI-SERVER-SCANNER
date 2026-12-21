@@ -2,6 +2,8 @@ package com.luccisan.serverscanner;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
@@ -45,6 +47,9 @@ public class MainActivity extends Activity {
     private LinearLayout resultsContainer;
     private TextView resultSummary;
     private boolean destroyed;
+    private LinearLayout pageHost;
+    private Button[] navButtons;
+    private int activePage = 0;
     private static final int VPN_REQUEST_CODE = 8041;
     private TextView discoverySummary;
     private LinearLayout discoveryRows;
@@ -72,7 +77,6 @@ public class MainActivity extends Activity {
         Window w=getWindow(); w.setStatusBarColor(BG); w.setNavigationBarColor(BG);
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener);
         buildScreen();
-        requestNotificationPermission();
     }
 
     private void requestNotificationPermission() {
@@ -98,22 +102,193 @@ public class MainActivity extends Activity {
     }
 
     private void buildScreen() {
-        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(BG);
-        LinearLayout page=new LinearLayout(this); page.setOrientation(1); page.setPadding(dp(18),dp(16),dp(18),dp(28));
-        scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
-        LinearLayout top=new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brand=txt("LUCCI",25,BLUE,true); brand.setLetterSpacing(.18f);
-        top.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView beta=txt("SERVER SCANNER  •  BETA",10,MUTED,true); beta.setPadding(dp(9),dp(7),dp(9),dp(7)); beta.setBackground(shape(RAISED,LINE,1,18)); top.addView(beta);
-        page.addView(top); page.addView(gap(12));
-        Button setup=button("إعداد التشغيل في الخلفية  ⚙",false); page.addView(setup,lp(-1,46));
-        setup.setOnClickListener(v->startActivity(new Intent(this,BackgroundSetupActivity.class)));
-        page.addView(gap(14)); page.addView(hero());
-        page.addView(gap(14)); page.addView(statusCard());
-        page.addView(gap(14)); page.addView(shizukuCard());
-        page.addView(gap(14)); page.addView(discoveryCard());
-        page.addView(gap(14)); page.addView(noteCard());
-        setContentView(scroll);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(1);
+        root.setBackgroundColor(BG);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(18), dp(12), dp(18), dp(10));
+        TextView brand = txt("LUCCI", 23, SILVER, true);
+        brand.setLetterSpacing(.12f);
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView subtitle = txt("SERVER SCANNER", 11, BLUE, true);
+        header.addView(subtitle);
+        root.addView(header, lp(-1, 52));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        pageHost = new LinearLayout(this);
+        pageHost.setOrientation(1);
+        pageHost.setPadding(dp(16), dp(8), dp(16), dp(18));
+        scroll.addView(pageHost, new ScrollView.LayoutParams(-1, -2));
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout nav = new LinearLayout(this);
+        nav.setGravity(Gravity.CENTER);
+        nav.setPadding(dp(5), dp(7), dp(5), dp(7));
+        nav.setBackground(shape(0xFF090F1C, LINE, 1, 16));
+        String[] labels = {"الرئيسية", "السيرفرات", "الإحصائيات", "الإعدادات", "معلومات"};
+        navButtons = new Button[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            final int page = i;
+            Button item = new Button(this);
+            item.setText(labels[i]);
+            item.setTextSize(10);
+            item.setAllCaps(false);
+            item.setMinWidth(0);
+            item.setPadding(dp(2), 0, dp(2), 0);
+            item.setTextColor(i == activePage ? BLUE : MUTED);
+            item.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            nav.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
+            navButtons[i] = item;
+            item.setOnClickListener(v -> showPage(page));
+        }
+        LinearLayout.LayoutParams navParams = lp(-1, 58);
+        navParams.setMargins(dp(10), dp(4), dp(10), dp(8));
+        root.addView(nav, navParams);
+        setContentView(root);
+        showPage(0);
+        requestNotificationPermission();
+    }
+
+    private void showPage(int page) {
+        activePage = page;
+        if (navButtons != null) for (int i = 0; i < navButtons.length; i++) navButtons[i].setTextColor(i == page ? BLUE : MUTED);
+        if (pageHost == null) return;
+        pageHost.removeAllViews();
+        switch (page) {
+            case 0:
+                pageHost.addView(hero());
+                pageHost.addView(gap(12));
+                pageHost.addView(statusCard());
+                pageHost.addView(gap(12));
+                TextView intro = txt("اكتشاف اتصالات OPBR ومتابعة استقرارها دون تغيير مسارها أو حجبها.", 13, MUTED, false);
+                pageHost.addView(intro);
+                Button openServers = button("فتح قائمة السيرفرات والاتصالات", true);
+                LinearLayout.LayoutParams op = lp(-1, 48); op.topMargin = dp(14);
+                pageHost.addView(openServers, op);
+                openServers.setOnClickListener(v -> showPage(1));
+                break;
+            case 1:
+                pageHost.addView(discoveryCard());
+                break;
+            case 2:
+                pageHost.addView(statsPage());
+                break;
+            case 3:
+                Button setup = button("إعداد التشغيل في الخلفية  ⚙", false);
+                pageHost.addView(setup, lp(-1, 46));
+                setup.setOnClickListener(v -> startActivity(new Intent(this, BackgroundSetupActivity.class)));
+                pageHost.addView(gap(12));
+                pageHost.addView(shizukuCard());
+                break;
+            default:
+                pageHost.addView(noteCard());
+                pageHost.addView(gap(12));
+                pageHost.addView(cardText("عن LUCCI SERVER SCANNER",
+                        "أداة تشخيص لاتصالات لعبة One Piece Bounty Rush. تعرض الوجهات التي تمر عبر النفق وسجلات DNS وبيانات TCP/UDP. لا تعتبر أي عنوان خادم مباراة مؤكداً لمجرد ظهوره، ولا تقيس أزمنة TCP على أنها Ping اللعبة."));
+                break;
+        }
+    }
+
+    private View statsPage() {
+        LinearLayout c = card();
+        c.setPadding(dp(14), dp(14), dp(14), dp(14));
+        c.addView(txt("الإحصائيات وسجل المباراة", 17, SILVER, true));
+        TextView explanation = txt("حدد بداية المباراة ونهايتها يدوياً حتى نتمكن من تمييز نشاط الواجهة الرئيسية عن نشاط المباراة. هذا تصنيف زمني مساعد وليس اكتشافاً آلياً لحالة اللعبة.", 11, MUTED, false);
+        LinearLayout.LayoutParams ep = lp(-1, -2); ep.topMargin = dp(7); c.addView(explanation, ep);
+        LinearLayout phases = new LinearLayout(this);
+        phases.setGravity(Gravity.CENTER_VERTICAL);
+        Button match = button("بدء تسجيل المباراة", true);
+        Button lobby = button("إنهاء المباراة", false);
+        phases.addView(match, new LinearLayout.LayoutParams(0, dp(44), 1));
+        View spacer = new View(this); phases.addView(spacer, new LinearLayout.LayoutParams(dp(8), 1));
+        phases.addView(lobby, new LinearLayout.LayoutParams(0, dp(44), 1));
+        LinearLayout.LayoutParams pp = lp(-1, 44); pp.topMargin = dp(12); c.addView(phases, pp);
+        match.setOnClickListener(v -> setTrafficPhase("MATCH"));
+        lobby.setOnClickListener(v -> setTrafficPhase("LOBBY"));
+        TextView phase = txt("المرحلة الحالية: " + ("MATCH".equals(ObservedTrafficStore.getPhase(this)) ? "داخل المباراة" : "الواجهة الرئيسية / خارج المباراة"), 12, BLUE, true);
+        LinearLayout.LayoutParams ph = lp(-1, -2); ph.topMargin = dp(10); c.addView(phase, ph);
+        Button copy = button("نسخ التقرير النصي الكامل", true);
+        LinearLayout.LayoutParams cp = lp(-1, 48); cp.topMargin = dp(14); c.addView(copy, cp);
+        copy.setOnClickListener(v -> copyDiagnosticReport());
+        TextView hint = txt("بعد نسخ التقرير، الصقه مباشرة في المحادثة. سيشمل الوجهات وDNS والإحصاءات وأوقات الرصد والمرحلة التي سُجلت فيها.", 11, MUTED, false);
+        LinearLayout.LayoutParams hp = lp(-1, -2); hp.topMargin = dp(8); c.addView(hint, hp);
+        return c;
+    }
+
+    private void setTrafficPhase(String phase) {
+        ObservedTrafficStore.setPhase(this, phase);
+        RelayDiagnostics.event(this, "تم تحديد المرحلة يدوياً: " + ("MATCH".equals(phase) ? "بداية المباراة" : "العودة إلى الواجهة"));
+        android.widget.Toast.makeText(this, "تم تحديث مرحلة التسجيل.", android.widget.Toast.LENGTH_SHORT).show();
+        showPage(2);
+    }
+
+    private void copyDiagnosticReport() {
+        StringBuilder report = new StringBuilder();
+        report.append("LUCCI SERVER SCANNER - تقرير تشخيصي\n");
+        report.append("وقت التصدير: ").append(android.text.format.DateFormat.format("yyyy-MM-dd HH:mm:ss", System.currentTimeMillis())).append("\n");
+        report.append("المرحلة الحالية: ").append(ObservedTrafficStore.getPhase(this)).append("\n");
+        report.append("حالة المحرك: ").append(ObservedEndpointStore.getStatus(this)).append("\n\n");
+        JSONArray traffic = ObservedTrafficStore.getDestinations(this);
+        report.append("=== وجهات TCP/UDP ===\n");
+        for (int i = 0; i < traffic.length(); i++) {
+            JSONObject item = traffic.optJSONObject(i);
+            if (item == null) continue;
+            report.append(item.optString("protocol")).append(" ")
+                    .append(item.optString("address")).append(":").append(item.optInt("port"))
+                    .append(" | observations=").append(item.optInt("observations"))
+                    .append(" | lobby=").append(item.optInt("lobbyObservations"))
+                    .append(" | match=").append(item.optInt("matchObservations"))
+                    .append(" | firstSeen=").append(item.optLong("firstSeen"))
+                    .append(" | lastSeen=").append(item.optLong("lastSeen"));
+            if (item.has("tcpConnectCount")) {
+                report.append(" | TCP connect count=").append(item.optInt("tcpConnectCount"))
+                        .append(" average=").append(item.optLong("tcpConnectAverageMs")).append("ms");
+            }
+            report.append("\n");
+        }
+        report.append("\n=== DNS ===\n");
+        JSONArray dns = ObservedEndpointStore.getEndpoints(this);
+        for (int i = 0; i < dns.length(); i++) {
+            JSONObject item = dns.optJSONObject(i);
+            if (item == null) continue;
+            report.append(item.optString("domain")).append(" -> ").append(item.optString("ip"))
+                    .append(" | observations=").append(item.optInt("observations"))
+                    .append(" | firstSeen=").append(item.optLong("firstSeen"))
+                    .append(" | lastSeen=").append(item.optLong("lastSeen"));
+            if (item.optBoolean("tcpTested")) {
+                report.append(" | TCP/443=").append(item.optBoolean("tcpReachable")
+                        ? item.optLong("tcpMillis") + "ms" : "unavailable");
+            }
+            report.append("\n");
+        }
+        long[] relay = RelayDiagnostics.snapshot(this);
+        report.append("\n=== RELAY ===\n");
+        report.append("SOCKS accepts=").append(relay[RelayDiagnostics.SOCKS_ACCEPTS])
+                .append(" greetings=").append(relay[RelayDiagnostics.SOCKS_GREETINGS])
+                .append(" requests=").append(relay[RelayDiagnostics.SOCKS_REQUESTS]).append("\n");
+        report.append("TCP attempts=").append(relay[RelayDiagnostics.TCP_ATTEMPTS])
+                .append(" success=").append(relay[RelayDiagnostics.TCP_SUCCESS])
+                .append(" failures=").append(relay[RelayDiagnostics.TCP_FAILURES]).append("\n");
+        report.append("UDP tx packets=").append(relay[RelayDiagnostics.UDP_GAME_TO_SERVER_PACKETS])
+                .append(" rx packets=").append(relay[RelayDiagnostics.UDP_SERVER_TO_GAME_PACKETS])
+                .append(" send failures=").append(relay[RelayDiagnostics.UDP_SEND_FAILURES]).append("\n");
+        report.append("\nNote: TCP connect time is not in-game ping. Observed endpoints are not confirmed match servers.\n");
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("LUCCI diagnostic report", report.toString()));
+            android.widget.Toast.makeText(this, "تم نسخ التقرير. الصقه في المحادثة.", android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private View cardText(String title, String body) {
+        LinearLayout c = card(); c.setPadding(dp(14), dp(14), dp(14), dp(14));
+        c.addView(txt(title, 16, SILVER, true));
+        TextView text = txt(body, 12, MUTED, false);
+        LinearLayout.LayoutParams p = lp(-1, -2); p.topMargin = dp(8); c.addView(text, p);
+        return c;
     }
 
     private View hero() {
