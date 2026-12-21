@@ -343,6 +343,11 @@ public final class MatchServerTracker {
         if (context == null) return;
         cancelFallbackTest(context, "انتهت المباراة أو عاد المستخدم إلى الواجهة");
         synchronized (LOCK) {
+            boolean hadActiveMatch = !"LOBBY".equals(state)
+                    || !"LOBBY".equals(ObservedTrafficStore.getPhase(context))
+                    || !FLOWS.isEmpty()
+                    || !firstServerIp.isEmpty()
+                    || !firstServerDomain.isEmpty();
             state = "LOBBY";
             FLOWS.clear();
             firstServerIp = "";
@@ -353,7 +358,9 @@ public final class MatchServerTracker {
                     .putString("state", state)
                     .putString("first_server_ip", "")
                     .putString("first_server_domain", "").apply();
-            addEvent(context, "تم إنهاء تسجيل المباراة يدوياً.");
+            if (hadActiveMatch) {
+                addEvent(context, "تم إنهاء تسجيل المباراة والعودة إلى LOBBY.");
+            }
         }
     }
 
