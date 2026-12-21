@@ -392,7 +392,7 @@ final class PreMatchUdpProbeTracker {
         int observedUdp6001 = 0;
         int mappedCandidates = 0;
         boolean anyFeasible = false;
-        boolean anyEnoughData = false;
+        boolean allMappedCandidatesEnoughData = true;
         try {
             for (EndpointStats stats : ENDPOINTS.values()) {
                 if (stats.port != MATCH_PORT) continue;
@@ -434,7 +434,7 @@ final class PreMatchUdpProbeTracker {
             if (anyFeasible) {
                 status = "MEASUREMENT_FEASIBLE";
                 reason = "وجد التطبيق مرشحاً واحداً على الأقل يحقق عتبة مطابقة الطلب/الرد الفريدة.";
-            } else if (anyEnoughData) {
+            } else if (mappedCandidates > 0 && allMappedCandidatesEnoughData) {
                 status = "MEASUREMENT_NOT_FEASIBLE";
                 reason = "اكتملت عينة الحركة على خادم مباراة مرتبط بـ DNS الحالي، لكن لا توجد مطابقة موثوقة بالعدد المطلوب.";
             } else {
