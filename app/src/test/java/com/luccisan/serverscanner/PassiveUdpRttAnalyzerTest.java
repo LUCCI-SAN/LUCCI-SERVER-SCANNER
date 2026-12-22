@@ -23,9 +23,13 @@ public class PassiveUdpRttAnalyzerTest {
         }
 
         PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
-        assertEquals("MEASUREMENT_FEASIBLE", result.verdict);
-        assertEquals("UNIQUE_64_BIT_TOKEN_ECHO", result.basis);
+        assertEquals("CORRELATION_PATTERN_FOUND_NOT_PROTOCOL_VALIDATED", result.verdict);
+        assertEquals("REPEATED_64_BIT_TX_RX_OFFSET_PAIR", result.basis);
         assertTrue(result.strong64MatchSamples >= 20);
+        assertEquals(0, result.strong64DominantTxOffset);
+        assertEquals(0, result.strong64DominantRxOffset);
+        assertEquals(25, result.strong64DominantPairSamples);
+        assertEquals(1.0d, result.strong64DominantPairRatio, 0.0001d);
         assertEquals(47L, result.selectedMedianRttMs);
         assertEquals(47L, result.selectedP95RttMs);
     }
@@ -41,8 +45,8 @@ public class PassiveUdpRttAnalyzerTest {
         }
 
         PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
-        assertEquals("MEASUREMENT_FEASIBLE", result.verdict);
-        assertEquals("UNIQUE_ALIGNED_32_BIT_TOKEN_ECHO", result.basis);
+        assertEquals("CORRELATION_PATTERN_FOUND_NOT_PROTOCOL_VALIDATED", result.verdict);
+        assertEquals("REPEATED_ALIGNED_32_BIT_TX_RX_OFFSET_PAIR", result.basis);
         assertTrue(result.weak32MatchSamples >= 50);
         assertTrue(result.strong64MatchSamples < 20);
         assertEquals(63L, result.selectedMedianRttMs);
@@ -58,11 +62,46 @@ public class PassiveUdpRttAnalyzerTest {
         }
 
         PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
-        assertEquals("MEASUREMENT_NOT_FEASIBLE", result.verdict);
+        assertEquals("NO_STABLE_CORRELATION_PATTERN", result.verdict);
         assertTrue(result.strong64MatchSamples < PassiveUdpRttAnalyzer.STRONG_MIN_MATCHES);
         assertTrue(result.weak32MatchSamples < PassiveUdpRttAnalyzer.WEAK_MIN_MATCHES);
         assertTrue(result.strong64AmbiguousOutboundTokens > 0);
         assertTrue(result.weak32AmbiguousOutboundTokens > 0);
+    }
+
+    @Test
+    public void stableTokenAtDifferentTxAndRxOffsetsIsReportedPrecisely() {
+        PassiveUdpRttAnalyzer analyzer = new PassiveUdpRttAnalyzer();
+        for (int i = 0; i < 25; i++) {
+            long token = 0x4D21A6B700000000L + i * 104729L;
+            long sentAt = START_NS + i * 100_000_000L;
+            analyzer.onOutbound(payloadAt(token, 5, i, false), sentAt);
+            analyzer.onInbound(payloadAt(token, 11, i, true), sentAt + 71_000_000L);
+        }
+
+        PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
+        assertEquals("CORRELATION_PATTERN_FOUND_NOT_PROTOCOL_VALIDATED", result.verdict);
+        assertEquals(5, result.strong64DominantTxOffset);
+        assertEquals(11, result.strong64DominantRxOffset);
+        assertEquals(25, result.strong64DominantPairSamples);
+        assertEquals(71L, result.selectedMedianRttMs);
+    }
+
+    @Test
+    public void changingTokenFieldPositionDoesNotCreateStableRttCandidate() {
+        PassiveUdpRttAnalyzer analyzer = new PassiveUdpRttAnalyzer();
+        for (int i = 0; i < 60; i++) {
+            long token = 0x3C51D8E900000000L + i * 65537L;
+            long sentAt = START_NS + i * 100_000_000L;
+            int txOffset = (i % 5) * 3;
+            analyzer.onOutbound(payloadAt(token, txOffset, i, false), sentAt);
+            analyzer.onInbound(payloadAt(token, 17, i, true), sentAt + 55_000_000L);
+        }
+
+        PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
+        assertEquals("NO_STABLE_CORRELATION_PATTERN", result.verdict);
+        assertTrue(result.strong64PositionSamples >= 20);
+        assertTrue(result.strong64DominantPairRatio < PassiveUdpRttAnalyzer.MIN_DOMINANT_OFFSET_RATIO);
     }
 
     @Test
@@ -131,6 +170,15 @@ public class PassiveUdpRttAnalyzerTest {
         PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
         assertEquals("INSUFFICIENT_DATA", result.verdict);
         assertEquals(49, result.weak32MatchSamples);
+    }
+
+    private static byte[] payloadAt(long token, int offset, int index, boolean response) {
+        byte[] data = new byte[48];
+        for (int i = 0; i < data.length; i++) {
+            data[i] = (byte) (0x31 + index * 11 + i * 7 + (response ? 0x43 : 0x17));
+        }
+        ByteBuffer.wrap(data, offset, Long.BYTES).putLong(token);
+        return data;
     }
 
     private static byte[] payload64(long token, int suffix) {
