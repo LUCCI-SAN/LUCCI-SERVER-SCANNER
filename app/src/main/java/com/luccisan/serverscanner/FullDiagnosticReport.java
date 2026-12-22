@@ -152,6 +152,8 @@ public final class FullDiagnosticReport {
         coverage.put("ipv4TunnelOnly", true);
         coverage.put("udpGapSamplesAreRtt", false);
         coverage.put("bidirectionalUdpAloneProvesMatchServer", false);
+        coverage.put("payloadReturnCorrelationUsesCrc32AndLengthFingerprint", true);
+        coverage.put("payloadFingerprintReturnSamplesAreValidatedRtt", false);
         root.put("diagnosticCoverage", coverage);
         root.put("relayEvents", RelayDiagnostics.getEvents(context));
         root.put("deviceNetworkTimeline", DeviceTelemetry.snapshot(context));
