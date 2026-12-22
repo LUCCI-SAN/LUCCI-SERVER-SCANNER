@@ -101,7 +101,7 @@ public final class ServerCatalogRepository {
                 if (region == null
                         || !"verified".equalsIgnoreCase(region.optString("status", ""))
                         || !hasCoordinates(region)
-                        || !hasAvailableServer(region.optString("id", ""))) continue;
+                        || !hasAvailableServer(json, region.optString("id", ""))) continue;
                 double lat = region.optDouble("latitude", Double.NaN);
                 double lon = region.optDouble("longitude", Double.NaN);
                 if (!Double.isFinite(lat) || !Double.isFinite(lon)) continue;
@@ -196,8 +196,8 @@ public final class ServerCatalogRepository {
         }
     }
 
-    private boolean hasAvailableServer(String regionId) {
-        JSONArray servers = json.optJSONArray("servers");
+    private static boolean hasAvailableServer(JSONObject catalog, String regionId) {
+        JSONArray servers = catalog.optJSONArray("servers");
         if (servers == null || regionId.isEmpty()) return false;
         for (int i = 0; i < servers.length(); i++) {
             JSONObject server = servers.optJSONObject(i);
