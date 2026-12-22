@@ -18,7 +18,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.net.InetAddress;
-import java.util.List;
+import java.util.TimeZone;
 
 /** Builds one privacy-conscious, passive snapshot of all diagnostic data available to the app. */
 public final class FullDiagnosticReport {
@@ -31,13 +31,14 @@ public final class FullDiagnosticReport {
         long now = System.currentTimeMillis();
         root.put("schema", "lucci.full-diagnostic.v1");
         root.put("generatedAtEpochMs", now);
-        root.put("generatedAtUtc", new java.text.SimpleDateFormat(
-                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
-                .format(new java.util.Date(now)));
+        java.text.SimpleDateFormat utcFormat = new java.text.SimpleDateFormat(
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US);
+        utcFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
+        root.put("generatedAtUtc", utcFormat.format(new java.util.Date(now)));
         root.put("phase", ObservedTrafficStore.getPhase(context));
         root.put("engineStatus", ObservedEndpointStore.getStatus(context));
         root.put("engineRunning", ObservedEndpointStore.isRunning(context));
-        root.put("sessionUptimeMs", SystemClock.elapsedRealtime());
+        root.put("deviceUptimeMs", SystemClock.elapsedRealtime());
 
         JSONObject app = new JSONObject();
         PackageInfo pi = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
@@ -140,6 +141,7 @@ public final class FullDiagnosticReport {
         root.put("observedDestinations", ObservedTrafficStore.getDestinations(context));
         root.put("dnsAssociations", ObservedEndpointStore.getEndpoints(context));
         root.put("relayEvents", RelayDiagnostics.getEvents(context));
+        root.put("deviceNetworkTimeline", DeviceTelemetry.snapshot(context));
         JSONObject limits = new JSONObject();
         limits.put("payloadBytesStored", false);
         limits.put("tokenValuesStored", false);
