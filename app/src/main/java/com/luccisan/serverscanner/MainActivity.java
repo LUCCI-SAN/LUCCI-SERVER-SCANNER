@@ -1,515 +1,206 @@
 package com.luccisan.serverscanner;
 
 import android.app.Activity;
-import android.content.Context;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.ComponentName;
-import android.content.ServiceConnection;
-import android.content.pm.PackageManager;
-import android.net.VpnService;
-import android.os.Build;
-import android.os.IBinder;
-import android.os.RemoteException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.net.VpnService;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.Window;
-import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import java.io.IOException;
-import org.json.JSONArray;
-import org.json.JSONObject;
-import java.util.List;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import rikka.shizuku.Shizuku;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
-    private static final int BG=0xFF070B14, PANEL=0xFF111A2B, RAISED=0xFF172238;
-    private static final int BLUE=0xFF287BFF, SILVER=0xFFD5DCE8, MUTED=0xFF9AA8BD, LINE=0xFF263B5B;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private EditText hostInput, portInput;
-    private Button testButton;
-    private LinearLayout resultsContainer;
-    private TextView resultSummary;
-    private boolean destroyed;
-    private LinearLayout pageHost;
-    private Button[] navButtons;
-    private int activePage = 0;
+    private static final int BG = 0xFF070B14;
+    private static final int PANEL = 0xFF111A2B;
+    private static final int BLUE = 0xFF287BFF;
+    private static final int SILVER = 0xFFD5DCE8;
+    private static final int MUTED = 0xFF9AA8BD;
+    private static final int LOCATION_REQUEST_CODE = 6210;
     private static final int VPN_REQUEST_CODE = 8041;
-    private TextView discoverySummary;
-    private LinearLayout discoveryRows;
-    private TextView shizukuStatus;
-    private IPrivilegeService privilegeService;
-    private boolean privilegeServiceBound;
-    private static final int SHIZUKU_REQUEST_CODE = 9137;
-    private final Shizuku.OnRequestPermissionResultListener shizukuPermissionListener = (requestCode, grantResult) -> {
-        if (requestCode == SHIZUKU_REQUEST_CODE) {
-            refreshShizukuCard();
-            if (grantResult == PackageManager.PERMISSION_GRANTED) bindPrivilegeService();
-            if (shizukuStatus != null && grantResult != PackageManager.PERMISSION_GRANTED) {
-                shizukuStatus.setText("لم يتم منح الصلاحية. سيستمر التطبيق في وضعه العادي.");
-            }
-        }
-    };
 
-    @Override protected void onCreate(Bundle state) {
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private TextView engineStatus;
+    private TextView locationStatus;
+    private TextView catalogStatus;
+    private Button toggleButton;
+    private Location latestLocation;
+    private ServerCatalogRepository.CatalogSnapshot catalogSnapshot;
+    private LocationManager locationManager;
+    private LocationListener pendingLocationListener;
+    private Runnable locationTimeout;
+
+    @Override
+    protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (!getSharedPreferences("lucci_setup", MODE_PRIVATE).getBoolean("complete", false)) {
-            startActivity(new Intent(this, BackgroundSetupActivity.class));
-            finish();
-            return;
-        }
-        Window w=getWindow(); w.setStatusBarColor(BG); w.setNavigationBarColor(BG);
-        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener);
+        Window window = getWindow();
+        window.setStatusBarColor(BG);
+        window.setNavigationBarColor(BG);
         buildScreen();
+        refreshEngineStatus();
+        refreshCatalog();
     }
 
-    private void requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshEngineStatus();
+    }
+
+    @Override
+    protected void onDestroy() {
+        stopLocationUpdates();
+        super.onDestroy();
+    }
+
+    private void buildScreen() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(12), dp(20), dp(8));
+        TextView brand = text("LUCCI", 23, SILVER, true);
+        brand.setLetterSpacing(.12f);
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
+        header.addView(text("SERVER SCANNER", 10, BLUE, true));
+        root.addView(header, new LinearLayout.LayoutParams(-1, dp(52)));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(16), dp(8), dp(16), dp(22));
+        scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(dp(14), dp(14), dp(14), dp(16));
+        hero.setBackground(gradient(new int[]{0xFF102B5B, 0xFF111A2B, 0xFF080D18}));
+        ImageView artwork = new ImageView(this);
+        artwork.setImageResource(R.drawable.lucci_brand);
+        artwork.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        hero.addView(artwork, new LinearLayout.LayoutParams(-1, dp(250)));
+        TextView tagline = text("CP0  •  NETWORK INTELLIGENCE", 10, BLUE, true);
+        tagline.setLetterSpacing(.12f);
+        LinearLayout.LayoutParams tagParams = lp(-1, -2);
+        tagParams.topMargin = dp(12);
+        hero.addView(tagline, tagParams);
+        TextView title = text("LUCCI SERVER SCANNER", 20, SILVER, true);
+        LinearLayout.LayoutParams titleParams = lp(-1, -2);
+        titleParams.topMargin = dp(5);
+        hero.addView(title, titleParams);
+        TextView description = text("اكتشاف سيرفرات المباريات وتصنيف مناطقها تلقائياً.", 13, MUTED, false);
+        LinearLayout.LayoutParams descriptionParams = lp(-1, -2);
+        descriptionParams.topMargin = dp(6);
+        hero.addView(description, descriptionParams);
+        page.addView(hero);
+
+        LinearLayout status = card();
+        status.addView(text("حالة LUCCI", 15, SILVER, true));
+        engineStatus = text("جارٍ التحقق من حالة المحرك…", 12, BLUE, true);
+        LinearLayout.LayoutParams engineParams = lp(-1, -2);
+        engineParams.topMargin = dp(9);
+        status.addView(engineStatus, engineParams);
+
+        locationStatus = text("موقعك التقريبي: لم يتم تحديده بعد.", 12, MUTED, false);
+        LinearLayout.LayoutParams locationParams = lp(-1, -2);
+        locationParams.topMargin = dp(9);
+        status.addView(locationStatus, locationParams);
+
+        catalogStatus = text("قاعدة السيرفرات: جارٍ تحميل البيانات…", 12, MUTED, false);
+        LinearLayout.LayoutParams catalogParams = lp(-1, -2);
+        catalogParams.topMargin = dp(9);
+        status.addView(catalogStatus, catalogParams);
+        LinearLayout.LayoutParams statusParams = lp(-1, -2);
+        statusParams.topMargin = dp(14);
+        page.addView(status, statusParams);
+
+        toggleButton = button("تشغيل LUCCI", true);
+        LinearLayout.LayoutParams actionParams = lp(-1, 54);
+        actionParams.topMargin = dp(16);
+        page.addView(toggleButton, actionParams);
+        toggleButton.setOnClickListener(v -> toggleEngine());
+
+        TextView footer = text(
+                "يعمل الاكتشاف في الخلفية. تُحفظ إحداثيات الموقع على الجهاز فقط. لن تُستبعد أي منطقة اعتماداً على اسم غير موثّق.",
+                10, MUTED, false);
+        LinearLayout.LayoutParams footerParams = lp(-1, -2);
+        footerParams.topMargin = dp(13);
+        page.addView(footer, footerParams);
+
+        setContentView(root);
+    }
+
+    private void toggleEngine() {
+        if (ObservedEndpointStore.isRunning(this)) {
+            Intent stop = new Intent(this, DnsMonitorVpnService.class)
+                    .setAction(DnsMonitorVpnService.ACTION_STOP);
+            try {
+                startService(stop);
+                engineStatus.setText("جارٍ إيقاف LUCCI…");
+                toggleButton.setEnabled(false);
+                mainHandler.postDelayed(() -> {
+                    toggleButton.setEnabled(true);
+                    refreshEngineStatus();
+                }, 900);
+            } catch (Exception error) {
+                engineStatus.setText("تعذر إيقاف المحرك. افتح إشعار LUCCI للتحقق.");
+                toggleButton.setEnabled(true);
+            }
+            return;
+        }
+
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(
-                    new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
-                    6204);
+                    new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION},
+                    LOCATION_REQUEST_CODE);
+        } else {
+            beginStartFlow();
         }
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == 6204) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                android.widget.Toast.makeText(this, "تم تفعيل إذن إشعارات LUCCI.", android.widget.Toast.LENGTH_SHORT).show();
+        if (requestCode == LOCATION_REQUEST_CODE) {
+            if (grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                requestApproximateLocation();
             } else {
-                android.widget.Toast.makeText(this, "الإشعارات غير مفعلة. يمكنك السماح بها من إعدادات التطبيق.", android.widget.Toast.LENGTH_LONG).show();
+                locationStatus.setText("لم تُمنح صلاحية الموقع؛ سيعمل الاكتشاف دون ترتيب المناطق جغرافياً.");
             }
+            requestVpnPermission();
         }
     }
 
-    private void buildScreen() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(1);
-        root.setBackgroundColor(BG);
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(18), dp(12), dp(18), dp(10));
-        TextView brand = txt("LUCCI", 23, SILVER, true);
-        brand.setLetterSpacing(.12f);
-        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView subtitle = txt("SERVER SCANNER", 11, BLUE, true);
-        header.addView(subtitle);
-        root.addView(header, lp(-1, 52));
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        pageHost = new LinearLayout(this);
-        pageHost.setOrientation(1);
-        pageHost.setPadding(dp(16), dp(8), dp(16), dp(18));
-        scroll.addView(pageHost, new ScrollView.LayoutParams(-1, -2));
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        LinearLayout nav = new LinearLayout(this);
-        nav.setGravity(Gravity.CENTER);
-        nav.setPadding(dp(5), dp(7), dp(5), dp(7));
-        nav.setBackground(shape(0xFF090F1C, LINE, 1, 16));
-        String[] labels = {"الرئيسية", "السيرفرات", "الإحصائيات", "الإعدادات", "معلومات"};
-        navButtons = new Button[labels.length];
-        for (int i = 0; i < labels.length; i++) {
-            final int page = i;
-            Button item = new Button(this);
-            item.setText(labels[i]);
-            item.setTextSize(10);
-            item.setAllCaps(false);
-            item.setMinWidth(0);
-            item.setPadding(dp(2), 0, dp(2), 0);
-            item.setTextColor(i == activePage ? BLUE : MUTED);
-            item.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-            nav.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
-            navButtons[i] = item;
-            item.setOnClickListener(v -> showPage(page));
-        }
-        LinearLayout.LayoutParams navParams = lp(-1, 58);
-        navParams.setMargins(dp(10), dp(4), dp(10), dp(8));
-        root.addView(nav, navParams);
-        setContentView(root);
-        showPage(0);
-        requestNotificationPermission();
+    private void beginStartFlow() {
+        requestApproximateLocation();
+        requestVpnPermission();
     }
 
-    private void showPage(int page) {
-        activePage = page;
-        if (navButtons != null) for (int i = 0; i < navButtons.length; i++) navButtons[i].setTextColor(i == page ? BLUE : MUTED);
-        if (pageHost == null) return;
-        pageHost.removeAllViews();
-        switch (page) {
-            case 0:
-                pageHost.addView(hero());
-                pageHost.addView(gap(12));
-                pageHost.addView(statusCard());
-                pageHost.addView(gap(12));
-                TextView intro = txt("اكتشاف اتصالات OPBR ومتابعة استقرارها دون تغيير مسارها أو حجبها.", 13, MUTED, false);
-                pageHost.addView(intro);
-                Button openServers = button("فتح قائمة السيرفرات والاتصالات", true);
-                LinearLayout.LayoutParams op = lp(-1, 48); op.topMargin = dp(14);
-                pageHost.addView(openServers, op);
-                openServers.setOnClickListener(v -> showPage(1));
-                break;
-            case 1:
-                pageHost.addView(discoveryCard());
-                break;
-            case 2:
-                pageHost.addView(statsPage());
-                break;
-            case 3:
-                Button setup = button("إعداد التشغيل في الخلفية  ⚙", false);
-                pageHost.addView(setup, lp(-1, 46));
-                setup.setOnClickListener(v -> startActivity(new Intent(this, BackgroundSetupActivity.class)));
-                pageHost.addView(gap(12));
-                pageHost.addView(shizukuCard());
-                break;
-            default:
-                pageHost.addView(noteCard());
-                pageHost.addView(gap(12));
-                pageHost.addView(cardText("عن LUCCI SERVER SCANNER",
-                        "أداة تشخيص لاتصالات لعبة One Piece Bounty Rush. تعرض الوجهات التي تمر عبر النفق وسجلات DNS وبيانات TCP/UDP. لا تعتبر أي عنوان خادم مباراة مؤكداً لمجرد ظهوره، ولا تقيس أزمنة TCP على أنها Ping اللعبة."));
-                break;
-        }
-    }
-
-    private View statsPage() {
-        LinearLayout c = card();
-        c.setPadding(dp(14), dp(14), dp(14), dp(14));
-        c.addView(txt("الإحصائيات وسجل المباراة", 17, SILVER, true));
-        TextView explanation = txt("يكتشف التطبيق المباراة تلقائياً من نطاق خادم مطابق للنمط obr-…-act-… مع حركة UDP/6001 ثنائية الاتجاه. يمكنك استخدام الأزرار يدوياً كتصحيح عند الحاجة.", 11, MUTED, false);
-        LinearLayout.LayoutParams ep = lp(-1, -2); ep.topMargin = dp(7); c.addView(explanation, ep);
-        LinearLayout phases = new LinearLayout(this);
-        phases.setGravity(Gravity.CENTER_VERTICAL);
-        Button match = button("بدء تسجيل المباراة", true);
-        Button lobby = button("إنهاء المباراة", false);
-        phases.addView(match, new LinearLayout.LayoutParams(0, dp(44), 1));
-        View spacer = new View(this); phases.addView(spacer, new LinearLayout.LayoutParams(dp(8), 1));
-        phases.addView(lobby, new LinearLayout.LayoutParams(0, dp(44), 1));
-        LinearLayout.LayoutParams pp = lp(-1, 44); pp.topMargin = dp(12); c.addView(phases, pp);
-        match.setOnClickListener(v -> setTrafficPhase("MATCH"));
-        lobby.setOnClickListener(v -> setTrafficPhase("LOBBY"));
-        TextView phase = txt("المرحلة الحالية: " + ("MATCH".equals(ObservedTrafficStore.getPhase(this)) ? "داخل المباراة" : "الواجهة الرئيسية / خارج المباراة"), 12, BLUE, true);
-        LinearLayout.LayoutParams ph = lp(-1, -2); ph.topMargin = dp(10); c.addView(phase, ph);
-        Button copy = button("نسخ التقرير الشامل JSON", true);
-        LinearLayout.LayoutParams cp = lp(-1, 48); cp.topMargin = dp(14); c.addView(copy, cp);
-        copy.setOnClickListener(v -> copyDiagnosticReport());
-        Button copyUdp = button("نسخ تشخيص جميع منافذ UDP فقط", true);
-        LinearLayout.LayoutParams udpParams = lp(-1, 48); udpParams.topMargin = dp(9); c.addView(copyUdp, udpParams);
-        copyUdp.setOnClickListener(v -> copyUdpEndpointDiagnostics());
-        Button markLag = button("تسجيل تأخر ملحوظ الآن", false);
-        LinearLayout.LayoutParams lagParams = lp(-1, 44); lagParams.topMargin = dp(9); c.addView(markLag, lagParams);
-        markLag.setOnClickListener(v -> {
-            RelayDiagnostics.event(this, "USER_MARKER: noticeable_gameplay_lag");
-            android.widget.Toast.makeText(this, "سُجل توقيت التأخر في أحداث الجلسة.", android.widget.Toast.LENGTH_SHORT).show();
-        });
-        TextView hint = txt("بعد نسخ التقرير، الصقه مباشرة في المحادثة. سيشمل الوجهات وDNS والإحصاءات وأوقات الرصد والمرحلة التي سُجلت فيها.", 11, MUTED, false);
-        LinearLayout.LayoutParams hp = lp(-1, -2); hp.topMargin = dp(8); c.addView(hint, hp);
-        return c;
-    }
-
-    private void setTrafficPhase(String phase) {
-        if ("LOBBY".equals(phase)) MatchServerTracker.forceLobby(this);
-        else ObservedTrafficStore.setPhase(this, phase);
-        RelayDiagnostics.event(this, "تم تحديد المرحلة يدوياً: " + ("MATCH".equals(phase) ? "بداية المباراة" : "العودة إلى الواجهة"));
-        android.widget.Toast.makeText(this, "تم تحديث مرحلة التسجيل.", android.widget.Toast.LENGTH_SHORT).show();
-        showPage(2);
-    }
-
-    private void copyDiagnosticReport() {
-        try {
-            String report = FullDiagnosticReport.build(this).toString(2);
-            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (clipboard == null) throw new IllegalStateException("Clipboard unavailable");
-            clipboard.setPrimaryClip(ClipData.newPlainText("LUCCI full diagnostic JSON", report));
-            android.widget.Toast.makeText(this,
-                    "تم نسخ التقرير الشامل بصيغة JSON. الصقه كاملاً في المحادثة.",
-                    android.widget.Toast.LENGTH_LONG).show();
-        } catch (Exception error) {
-            android.widget.Toast.makeText(this,
-                    "تعذر إنشاء التقرير: " + error.getClass().getSimpleName(),
-                    android.widget.Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void copyUdpEndpointDiagnostics() {
-        try {
-            String report = UdpEndpointDiagnostics.snapshot().toString(2);
-            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (clipboard == null) throw new IllegalStateException("Clipboard unavailable");
-            clipboard.setPrimaryClip(ClipData.newPlainText("LUCCI UDP endpoint diagnostics JSON", report));
-            android.widget.Toast.makeText(this,
-                    "تم نسخ تشخيص UDP فقط بصيغة JSON. الصقه في المحادثة.",
-                    android.widget.Toast.LENGTH_LONG).show();
-        } catch (Exception error) {
-            android.widget.Toast.makeText(this,
-                    "تعذر نسخ تشخيص UDP: " + error.getClass().getSimpleName(),
-                    android.widget.Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private View cardText(String title, String body) {
-        LinearLayout c = card(); c.setPadding(dp(14), dp(14), dp(14), dp(14));
-        c.addView(txt(title, 16, SILVER, true));
-        TextView text = txt(body, 12, MUTED, false);
-        LinearLayout.LayoutParams p = lp(-1, -2); p.topMargin = dp(8); c.addView(text, p);
-        return c;
-    }
-
-    private View hero() {
-        LinearLayout card=new LinearLayout(this); card.setOrientation(1);
-        card.setBackground(gradient(new int[]{0xFF102B5B,0xFF111A2B,0xFF080D18},BLUE,1,20));
-        card.setPadding(dp(14),dp(14),dp(14),dp(16));
-        ImageView art=new ImageView(this); art.setImageResource(R.drawable.lucci_brand);
-        art.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams ap=lp(-1,300); card.addView(art,ap);
-        TextView tag=txt("CP0  •  NETWORK INTELLIGENCE",10,BLUE,true); tag.setLetterSpacing(.13f);
-        LinearLayout.LayoutParams tp=lp(-1,-2); tp.topMargin=dp(13); card.addView(tag,tp);
-        TextView title=txt("LUCCI SERVER SCANNER",21,SILVER,true);
-        LinearLayout.LayoutParams hp=lp(-1,-2); hp.topMargin=dp(5); card.addView(title,hp);
-        TextView desc=txt("مراقبة جودة نقاط الاتصال وتشخيص استجابتها.",13,MUTED,false);
-        LinearLayout.LayoutParams dp=lp(-1,-2); dp.topMargin=dp(6); card.addView(desc,dp);
-        return card;
-    }
-
-    private View statusCard() {
-        LinearLayout c=card(); c.setPadding(dp(14),dp(14),dp(14),dp(14));
-        LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(txt("●",12,BLUE,true));
-        row.addView(txt("  حالة محرك المراقبة",14,SILVER,true),new LinearLayout.LayoutParams(0,-2,1));
-        TextView badge=txt("وضع التشخيص",10,BLUE,true); badge.setPadding(dp(8),dp(5),dp(8),dp(5)); badge.setBackground(shape(0xFF10264A,BLUE,1,18)); row.addView(badge); c.addView(row);
-        TextView d=txt("المراقبة العادية تمرّر اتصالات OPBR دون حجب. اكتشاف المباراة يعتمد على نطاق obr-…-act-… وحركة UDP/6001؛ والحجب المؤقت لا يحدث إلا عند تفعيل اختبار الانتقال اختيارياً.",12,MUTED,false);
-        LinearLayout.LayoutParams p=lp(-1,-2); p.topMargin=dp(8); c.addView(d,p); return c;
-    }
-
-    private View shizukuCard() {
-        LinearLayout c = card();
-        c.setPadding(dp(15), dp(15), dp(15), dp(15));
-        c.addView(txt("مساعد Shizuku الاختياري", 16, SILVER, true));
-        TextView description = txt("يسمح للتطبيق بالتحقق من اتصال Shizuku ومستوى صلاحية ADB/Root بعد موافقتك. عدم تثبيته لا يؤثر على المراقبة الأساسية.", 12, MUTED, false);
-        LinearLayout.LayoutParams descriptionParams = lp(-1, -2);
-        descriptionParams.topMargin = dp(6);
-        c.addView(description, descriptionParams);
-        shizukuStatus = txt("جارٍ التحقق من حالة Shizuku…", 11, BLUE, true);
-        LinearLayout.LayoutParams statusParams = lp(-1, -2);
-        statusParams.topMargin = dp(10);
-        c.addView(shizukuStatus, statusParams);
-        Button connect = button("تشغيل فحص الصلاحيات الفعلية", false);
-        LinearLayout.LayoutParams buttonParams = lp(-1, 44);
-        buttonParams.topMargin = dp(10);
-        c.addView(connect, buttonParams);
-        connect.setOnClickListener(v -> requestShizukuAccess());
-        refreshShizukuCard();
-        return c;
-    }
-
-    private void requestShizukuAccess() {
-        if (!Shizuku.pingBinder()) {
-            shizukuStatus.setText("Shizuku غير متصل. شغّل خدمته من تطبيقها، أو تابع دونها.");
-            return;
-        }
-        try {
-            if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-                refreshShizukuCard();
-                bindPrivilegeService();
-            } else if (Shizuku.shouldShowRequestPermissionRationale()) {
-                shizukuStatus.setText("الصلاحية مرفوضة سابقاً. راجع أذونات LUCCI من تطبيق Shizuku.");
-            } else {
-                Shizuku.requestPermission(SHIZUKU_REQUEST_CODE);
-                shizukuStatus.setText("بانتظار موافقتك على طلب Shizuku…");
-            }
-        } catch (Exception e) {
-            shizukuStatus.setText("تعذر التواصل مع Shizuku. المراقبة العادية ما زالت متاحة.");
-        }
-    }
-
-    private void refreshShizukuCard() {
-        if (shizukuStatus == null) return;
-        try {
-            if (!Shizuku.pingBinder()) {
-                shizukuStatus.setText("غير متصل — المراقبة الأساسية تعمل دون Shizuku.");
-                shizukuStatus.setTextColor(MUTED);
-                return;
-            }
-            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                shizukuStatus.setText("متصل، لكن LUCCI لم يحصل على الإذن بعد.");
-                shizukuStatus.setTextColor(0xFFE8B66A);
-                return;
-            }
-            int uid = Shizuku.getUid();
-            String level = uid == 0 ? "Root" : (uid == 2000 ? "ADB / Shell" : "UID " + uid);
-            shizukuStatus.setText("Shizuku متصل • الهوية المتاحة: " + level
-                    + "\nجارٍ اختبار خدمة الصلاحيات الفعلية…");
-            shizukuStatus.setTextColor(0xFF8FC6A0);
-        } catch (Exception e) {
-            shizukuStatus.setText("Shizuku غير جاهز حالياً. المراقبة الأساسية متاحة.");
-            shizukuStatus.setTextColor(MUTED);
-        }
-    }
-
-    private final ServiceConnection privilegeConnection = new ServiceConnection() {
-        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
-            privilegeServiceBound = true;
-            privilegeService = IPrivilegeService.Stub.asInterface(binder);
-            worker.execute(() -> {
-                String info;
-                try {
-                    info = privilegeService.getRuntimeInfo();
-                } catch (Exception error) {
-                    info = "تعذر قراءة معلومات خدمة Shizuku: " + error.getMessage();
-                }
-                final String result = info;
-                runOnUiThread(() -> {
-                    if (!destroyed && shizukuStatus != null) {
-                        shizukuStatus.setText(result);
-                        shizukuStatus.setTextColor(0xFF8FC6A0);
-                    }
-                });
-            });
-        }
-        @Override public void onServiceDisconnected(ComponentName name) {
-            privilegeService = null;
-            privilegeServiceBound = false;
-            if (shizukuStatus != null) {
-                shizukuStatus.setText("انقطع اتصال خدمة Shizuku. أعد تشغيل الفحص عند الحاجة.");
-                shizukuStatus.setTextColor(0xFFE8B66A);
-            }
-        }
-    };
-
-    private void bindPrivilegeService() {
-        if (!Shizuku.pingBinder()
-                || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-            if (shizukuStatus != null) shizukuStatus.setText("امنح إذن Shizuku أولاً.");
-            return;
-        }
-        try {
-            if (Shizuku.getVersion() < 10) {
-                shizukuStatus.setText("يلزم Shizuku API 10 أو أحدث لخدمة UserService.");
-                return;
-            }
-            Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
-                    new ComponentName(getPackageName(), PrivilegeUserService.class.getName()))
-                    .daemon(false)
-                    .processNameSuffix("privilege")
-                    .debuggable(BuildConfig.DEBUG)
-                    .version(1);
-            Shizuku.bindUserService(args, privilegeConnection);
-            shizukuStatus.setText("جارٍ تشغيل خدمة منفصلة بهوية Shizuku…");
-            shizukuStatus.setTextColor(BLUE);
-        } catch (Exception error) {
-            shizukuStatus.setText("فشل تشغيل خدمة Shizuku: " + error.getMessage());
-            shizukuStatus.setTextColor(0xFFE8B66A);
-        }
-    }
-
-    private View stats() {
-        LinearLayout row=new LinearLayout(this);
-        row.addView(stat("0","عناوين مرصودة"),new LinearLayout.LayoutParams(0,-2,1));
-        View spacer=new View(this); row.addView(spacer,new LinearLayout.LayoutParams(dp(8),1));
-        row.addView(stat("—","خوادم مؤكدة"),new LinearLayout.LayoutParams(0,-2,1));
-        row.addView(new View(this),new LinearLayout.LayoutParams(dp(8),1));
-        row.addView(stat("0","عمليات حجب"),new LinearLayout.LayoutParams(0,-2,1)); return row;
-    }
-    private View stat(String value,String label) {
-        LinearLayout c=card(); c.setPadding(dp(6),dp(13),dp(6),dp(13));
-        TextView v=txt(value,22,SILVER,true); v.setGravity(Gravity.CENTER); c.addView(v);
-        TextView l=txt(label,10,MUTED,false); l.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams p=lp(-1,-2); p.topMargin=dp(4); c.addView(l,p); return c;
-    }
-
-
-    private View discoveryCard() {
-        LinearLayout c = card();
-        c.setPadding(dp(15), dp(15), dp(15), dp(15));
-        c.addView(txt("اكتشاف وجهات اتصال OPBR", 17, SILVER, true));
-        TextView intro = txt("يمرّر LUCCI اتصالات IPv4 الخاصة باللعبة عبر محرك Hev (TCP وUDP)، ويسجل عناوين IP والمنافذ التي تمر عبر وسيط SOCKS5 المحلي، مع ربط إجابات DNS بالنطاقات عند توفرها.", 12, MUTED, false);
-        LinearLayout.LayoutParams ip = lp(-1, -2); ip.topMargin = dp(7); c.addView(intro, ip);
-
-        TextView safety = txt("وضع المراقبة يمرّر الاتصالات دون حجب. اختبار الانتقال اختياري ويوقف UDP/6001 إلى أول خادم مرشح لمدة 6 ثوانٍ فقط ثم يعيد التمرير تلقائياً. IPv6 يبقى خارج النفق في هذه المرحلة.", 11, 0xFF9FC2FF, false);
-        safety.setPadding(dp(10), dp(9), dp(10), dp(9));
-        safety.setBackground(shape(0xFF0C1B33, 0xFF244B82, 1, 10));
-        LinearLayout.LayoutParams sp = lp(-1, -2); sp.topMargin = dp(10); c.addView(safety, sp);
-
-        LinearLayout actions = new LinearLayout(this); actions.setGravity(Gravity.CENTER_VERTICAL);
-        Button start = button("تشغيل محرك VPN", true);
-        Button stop = button("إيقاف المحرك", false);
-        actions.addView(start, new LinearLayout.LayoutParams(0, dp(46), 1f));
-        View gap = new View(this); actions.addView(gap, new LinearLayout.LayoutParams(dp(8), 1));
-        actions.addView(stop, new LinearLayout.LayoutParams(0, dp(46), 1f));
-        LinearLayout.LayoutParams ap = lp(-1, 46); ap.topMargin = dp(12); c.addView(actions, ap);
-        start.setOnClickListener(v -> requestDnsMonitor());
-        stop.setOnClickListener(v -> {
-            Intent stopIntent = new Intent(this, DnsMonitorVpnService.class)
-                    .setAction(DnsMonitorVpnService.ACTION_STOP);
-            try {
-                startService(stopIntent);
-                discoverySummary.setText("جارٍ إيقاف محرك VPN وإغلاق واجهة TUN…");
-                discoverySummary.setTextColor(0xFFE8B66A);
-                stop.setEnabled(false);
-                stop.setText("جارٍ الإيقاف…");
-                discoverySummary.postDelayed(() -> {
-                    if (!isFinishing() && !isDestroyed()) {
-                        refreshDiscoveryCard();
-                        stop.setEnabled(true);
-                        stop.setText("إيقاف المحرك");
-                    }
-                }, 900);
-            } catch (Exception error) {
-                discoverySummary.setText("تعذر إرسال أمر الإيقاف: " + error.getMessage());
-                discoverySummary.setTextColor(0xFFE8B66A);
-                stop.setEnabled(true);
-                stop.setText("إيقاف المحرك");
-            }
-        });
-
-        Button refresh = button("تحديث النتائج", false);
-        LinearLayout.LayoutParams rp = lp(-1, 40); rp.topMargin = dp(8); c.addView(refresh, rp);
-        refresh.setOnClickListener(v -> refreshDiscoveryCard());
-
-        discoverySummary = txt("محرك VPN متوقف", 12, BLUE, true);
-        LinearLayout.LayoutParams dsp = lp(-1, -2); dsp.topMargin = dp(12); c.addView(discoverySummary, dsp);
-        discoveryRows = new LinearLayout(this); discoveryRows.setOrientation(1);
-        LinearLayout.LayoutParams drp = lp(-1, -2); drp.topMargin = dp(7); c.addView(discoveryRows, drp);
-        TextView limitation = txt("العنوان والمنفذ المرصودان يثبتان أن اتصالاً مرّ عبر النفق، لكنهما لا يثبتان وحدهما أن الوجهة خادم مباراة. اختبار TCP/443 ليس Ping اللعبة ولا يقيس فقد الحزم. لن نفعّل الحجب قبل تحديد خوادم المباراة وقياس استقرارها.", 10, 0xFFE8B66A, false);
-        LinearLayout.LayoutParams np = lp(-1, -2); np.topMargin = dp(10); c.addView(limitation, np);
-        refreshDiscoveryCard();
-        return c;
-    }
-
-    private void requestDnsMonitor() {
+    private void requestVpnPermission() {
         Intent prepare = VpnService.prepare(this);
         if (prepare != null) {
             startActivityForResult(prepare, VPN_REQUEST_CODE);
         } else {
-            startDnsMonitorService();
-        }
-    }
-
-    private void startDnsMonitorService() {
-        Intent service = new Intent(this, DnsMonitorVpnService.class).setAction(DnsMonitorVpnService.ACTION_START);
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
-        else startService(service);
-        if (discoverySummary != null) {
-            discoverySummary.setText("تم إرسال طلب تشغيل محرك VPN. اضغط «تحديث النتائج» للتحقق من حالة تمرير الاتصالات.");
+            startVpnEngine();
         }
     }
 
@@ -517,415 +208,215 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == VPN_REQUEST_CODE) {
-            if (resultCode == RESULT_OK) startDnsMonitorService();
-            else if (discoverySummary != null) discoverySummary.setText("لم تتم الموافقة على اتصال VPN؛ لم تبدأ المراقبة.");
+            if (resultCode == RESULT_OK) {
+                startVpnEngine();
+            } else {
+                engineStatus.setText("لم تتم الموافقة على اتصال VPN؛ لم يبدأ LUCCI.");
+            }
         }
     }
 
-    private void refreshDiscoveryCard() {
-        if (discoverySummary == null || discoveryRows == null) return;
-        JSONArray dnsEntries = ObservedEndpointStore.getEndpoints(this);
-        JSONArray trafficEntries = ObservedTrafficStore.getDestinations(this);
+    private void startVpnEngine() {
+        Intent service = new Intent(this, DnsMonitorVpnService.class)
+                .setAction(DnsMonitorVpnService.ACTION_START);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+            else startService(service);
+            engineStatus.setText("تم إرسال أمر التشغيل؛ جارٍ تهيئة المحرك…");
+            toggleButton.setEnabled(false);
+            mainHandler.postDelayed(() -> {
+                toggleButton.setEnabled(true);
+                refreshEngineStatus();
+            }, 1400);
+        } catch (Exception error) {
+            engineStatus.setText("تعذر تشغيل المحرك: " + error.getClass().getSimpleName());
+            toggleButton.setEnabled(true);
+        }
+    }
+
+    private void refreshEngineStatus() {
         boolean running = ObservedEndpointStore.isRunning(this);
-        long[] engineStats = ObservedTrafficStore.getEngineStats(this);
-        long txBytes = engineStats.length > 1 ? engineStats[1] : 0;
-        long rxBytes = engineStats.length > 3 ? engineStats[3] : 0;
-        long txPackets = engineStats.length > 0 ? engineStats[0] : 0;
-        long rxPackets = engineStats.length > 2 ? engineStats[2] : 0;
-        discoverySummary.setText((running ? "● " : "○ ") + ObservedEndpointStore.getStatus(this)
-                + "\nوجهات فعلية: " + trafficEntries.length()
-                + "  •  سجلات DNS: " + dnsEntries.length()
-                + "\nعبر النفق: ↑ " + txPackets + " حزمة / " + (txBytes / 1024) + " KB"
-                + "   ↓ " + rxPackets + " حزمة / " + (rxBytes / 1024) + " KB");
-        discoverySummary.setTextColor(running ? BLUE : MUTED);
-        discoveryRows.removeAllViews();
-
-        JSONObject matchSnapshot = MatchServerTracker.snapshot(this);
-        String detectedState = matchSnapshot.optString("state", "LOBBY");
-        String detectedTest = matchSnapshot.optString("testState", "IDLE");
-        String stateLabel = "LOBBY".equals(detectedState) ? "الواجهة / لم تُكتشف مباراة"
-                : "MATCH_PENDING".equals(detectedState) ? "مؤشرات مباراة — جارٍ التأكيد"
-                : "MATCH_ACTIVE".equals(detectedState) ? "تم رصد تدفق مباراة نشط"
-                : detectedState;
-        TextView matchTitle = txt("اكتشاف خوادم المباريات تلقائياً", 14, SILVER, true);
-        discoveryRows.addView(matchTitle);
-        TextView matchStatus = txt("الحالة: " + stateLabel
-                + "\nاختبار الانتقال: " + fallbackTestLabel(detectedTest)
-                + (matchSnapshot.optString("firstServerIp", "").isEmpty() ? ""
-                    : "\nأول خادم مرشح: " + matchSnapshot.optString("firstServerDomain", "")
-                        + " — " + matchSnapshot.optString("firstServerIp", "")),
-                11, "MATCH_ACTIVE".equals(detectedState) ? 0xFF8FC6A0 : 0xFFB9C9E4, false);
-        LinearLayout.LayoutParams matchStatusParams = lp(-1, -2);
-        matchStatusParams.topMargin = dp(6);
-        discoveryRows.addView(matchStatus, matchStatusParams);
-
-        JSONArray matchServers = matchSnapshot.optJSONArray("servers");
-        if (matchServers == null || matchServers.length() == 0) {
-            TextView none = txt("لم يظهر بعد عنوان يجمع بين نطاق obr-…-act-… وحركة UDP/6001.", 10, MUTED, false);
-            LinearLayout.LayoutParams noneParams = lp(-1, -2);
-            noneParams.topMargin = dp(5);
-            discoveryRows.addView(none, noneParams);
-        } else {
-            for (int i = 0; i < matchServers.length(); i++) {
-                JSONObject server = matchServers.optJSONObject(i);
-                if (server == null) continue;
-                String rowText = server.optString("domain") + "  •  " + server.optString("ip")
-                        + ":6001\nUDP صادر: " + server.optInt("outbound")
-                        + "  •  UDP وارد: " + server.optInt("inbound");
-                TextView serverRow = txt(rowText, 11, SILVER, false);
-                serverRow.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL);
-                LinearLayout.LayoutParams serverParams = lp(-1, -2);
-                serverParams.topMargin = dp(6);
-                discoveryRows.addView(serverRow, serverParams);
-            }
+        engineStatus.setText(running
+                ? "● LUCCI يعمل — اكتشاف الاتصالات نشط"
+                : "○ LUCCI متوقف");
+        engineStatus.setTextColor(running ? 0xFF8FC6A0 : MUTED);
+        if (toggleButton != null) {
+            toggleButton.setText(running ? "إيقاف LUCCI" : "تشغيل LUCCI");
+            toggleButton.setBackground(shape(running ? 0xFF3A2028 : 0xFF123A79,
+                    running ? 0xFF8C4653 : BLUE, 16));
         }
+    }
 
-        TextView noDropNotice = txt(
-                "اختبار إسقاط UDP/6001 معطل في هذا الإصدار. جميع حزم اللعبة تمر دون حجب أو تأخير.",
-                11, 0xFF8FC6A0, false);
-        LinearLayout.LayoutParams noDropParams = lp(-1, -2);
-        noDropParams.topMargin = dp(10);
-        discoveryRows.addView(noDropNotice, noDropParams);
-
-        Button refreshMatchButton = button("تحديث حالة الاكتشاف", true);
-        LinearLayout.LayoutParams refreshMatchParams = lp(-1, 42);
-        refreshMatchParams.topMargin = dp(7);
-        discoveryRows.addView(refreshMatchButton, refreshMatchParams);
-        refreshMatchButton.setOnClickListener(v -> refreshDiscoveryCard());
-
-        long[] relay = RelayDiagnostics.snapshot(this);
-        TextView relayTitle = txt("تشخيص مرور البيانات عبر SOCKS5", 13, SILVER, true);
-        discoveryRows.addView(relayTitle);
-        String relaySummary =
-                "جلسات SOCKS: " + relay[RelayDiagnostics.SOCKS_ACCEPTS]
-                + " • تحيات ناجحة: " + relay[RelayDiagnostics.SOCKS_GREETINGS]
-                + " • طلبات: " + relay[RelayDiagnostics.SOCKS_REQUESTS]
-                + "\nTCP: محاولات " + relay[RelayDiagnostics.TCP_ATTEMPTS]
-                + " • نجح " + relay[RelayDiagnostics.TCP_SUCCESS]
-                + " • فشل " + relay[RelayDiagnostics.TCP_FAILURES]
-                + "\nبيانات TCP: من اللعبة إلى الخادم "
-                + (relay[RelayDiagnostics.TCP_GAME_TO_SERVER_BYTES] / 1024) + " KB"
-                + " • عائدة إلى اللعبة "
-                + (relay[RelayDiagnostics.TCP_SERVER_TO_GAME_BYTES] / 1024) + " KB"
-                + "\nUDP: طلبات ربط " + relay[RelayDiagnostics.UDP_ASSOC_ATTEMPTS]
-                + " • نجحت " + relay[RelayDiagnostics.UDP_ASSOC_SUCCESS]
-                + "\nUDP للخادم: " + relay[RelayDiagnostics.UDP_GAME_TO_SERVER_PACKETS]
-                + " حزمة / " + (relay[RelayDiagnostics.UDP_GAME_TO_SERVER_BYTES] / 1024) + " KB"
-                + " • ردود من الخادم: " + relay[RelayDiagnostics.UDP_SERVER_TO_GAME_PACKETS]
-                + " / " + (relay[RelayDiagnostics.UDP_SERVER_TO_GAME_BYTES] / 1024) + " KB"
-                + "\nردود غير مرتبطة: " + relay[RelayDiagnostics.UDP_UNMATCHED_RESPONSES]
-                + " • فشل إرسال: " + relay[RelayDiagnostics.UDP_SEND_FAILURES]
-                + " • فشل إعادة الرد: " + relay[RelayDiagnostics.UDP_REPLY_FAILURES]
-                + "\nحزم UDP غير صالحة: " + relay[RelayDiagnostics.UDP_MALFORMED]
-                + " • أخطاء نسخ TCP: " + relay[RelayDiagnostics.TCP_COPY_ERRORS];
-        TextView relayStats = txt(relaySummary, 10, 0xFFB9C9E4, false);
-        relayStats.setPadding(dp(10), dp(8), dp(10), dp(8));
-        relayStats.setBackground(shape(0xFF0C1B33, 0xFF244B82, 1, 10));
-        LinearLayout.LayoutParams relayParams = lp(-1, -2);
-        relayParams.topMargin = dp(7);
-        discoveryRows.addView(relayStats, relayParams);
-
-        JSONArray relayEvents = RelayDiagnostics.getEvents(this);
-        if (relayEvents.length() > 0) {
-            TextView eventsTitle = txt("آخر مراحل الاتصال والأخطاء", 11, SILVER, true);
-            LinearLayout.LayoutParams eventTitleParams = lp(-1, -2);
-            eventTitleParams.topMargin = dp(8);
-            discoveryRows.addView(eventsTitle, eventTitleParams);
-            for (int i = 0; i < Math.min(6, relayEvents.length()); i++) {
-                JSONObject event = relayEvents.optJSONObject(i);
-                if (event == null) continue;
-                String time = android.text.format.DateFormat.format(
-                        "HH:mm:ss", event.optLong("time")).toString();
-                TextView eventRow = txt(time + "  " + event.optString("message", ""),
-                        10, 0xFFE8B66A, false);
-                LinearLayout.LayoutParams eventParams = lp(-1, -2);
-                eventParams.topMargin = dp(3);
-                discoveryRows.addView(eventRow, eventParams);
+    private void refreshCatalog() {
+        ServerCatalogRepository.sync(this, (snapshot, source, detail) -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (snapshot != null) {
+                catalogSnapshot = snapshot;
+                String sourceLabel = "online".equals(source) ? "متصل" : "نسخة محفوظة";
+                int discoveries = ServerDiscoveryStore.snapshot(MainActivity.this).length();
+                catalogStatus.setText("قاعدة السيرفرات: " + sourceLabel
+                        + " • إصدار " + snapshot.revision
+                        + " • " + snapshot.serverCount + " نطاقات"
+                        + " • " + snapshot.verifiedRegionCount + " مناطق موثقة"
+                        + " • " + discoveries + " اكتشافات محلية");
+                catalogStatus.setTextColor(snapshot.verifiedRegionCount > 0
+                        ? 0xFF8FC6A0 : MUTED);
+                renderLocationStatus();
+            } else {
+                catalogStatus.setText("قاعدة السيرفرات غير متاحة حالياً؛ سيستمر الاكتشاف المحلي.");
+                catalogStatus.setTextColor(MUTED);
             }
-        } else {
-            TextView noEvents = txt("لم تُسجل مراحل SOCKS5 بعد؛ هذا يساعدنا على معرفة هل تصل طلبات اللعبة إلى الوسيط.", 10, MUTED, false);
-            LinearLayout.LayoutParams eventParams = lp(-1, -2);
-            eventParams.topMargin = dp(6);
-            discoveryRows.addView(noEvents, eventParams);
-        }
+        });
+    }
 
-        View relayDivider = new View(this);
-        relayDivider.setBackgroundColor(LINE);
-        LinearLayout.LayoutParams relayDividerParams = lp(-1, 1);
-        relayDividerParams.topMargin = dp(12);
-        relayDividerParams.bottomMargin = dp(10);
-        discoveryRows.addView(relayDivider, relayDividerParams);
-
-        TextView trafficTitle = txt("وجهات الاتصال الفعلية عبر TCP/UDP", 13, SILVER, true);
-        discoveryRows.addView(trafficTitle);
-        if (trafficEntries.length() == 0) {
-            TextView emptyTraffic = txt("لا توجد وجهات مسجلة بعد. شغّل المحرك ثم افتح OPBR ونفّذ نشاطاً عادياً داخل اللعبة.", 11, MUTED, false);
-            LinearLayout.LayoutParams ep = lp(-1, -2); ep.topMargin = dp(5); discoveryRows.addView(emptyTraffic, ep);
-        } else {
-            List<JSONObject> destinations = new ArrayList<>();
-            for (int i = 0; i < trafficEntries.length(); i++) {
-                JSONObject item = trafficEntries.optJSONObject(i);
-                if (item != null) destinations.add(item);
-            }
-            Collections.sort(destinations, (a, b) ->
-                    Long.compare(b.optLong("lastSeen", 0), a.optLong("lastSeen", 0)));
-            int count = Math.min(destinations.size(), 12);
-            for (int i = 0; i < count; i++) {
-                JSONObject item = destinations.get(i);
-                String address = item.optString("address", "—");
-                String displayAddress = address.contains(":") ? "[" + address + "]" : address;
-                String protocol = item.optString("protocol", "?");
-                int port = item.optInt("port", 0);
-                TextView endpoint = txt(protocol + "  " + displayAddress + ":" + port,
-                        12, SILVER, true);
-                endpoint.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-                LinearLayout.LayoutParams p = lp(-1, -2);
-                p.topMargin = dp(7);
-                discoveryRows.addView(endpoint, p);
-                TextView history = txt("مرات الرصد: " + item.optInt("observations", 1)
-                        + "  •  جلسات الظهور: " + item.optInt("sessionsSeen", 1),
-                        10, MUTED, false);
-                LinearLayout.LayoutParams hp = lp(-1, -2); hp.topMargin = dp(2);
-                discoveryRows.addView(history, hp);
-                if ("TCP".equals(protocol) && item.optInt("tcpConnectCount", 0) > 0) {
-                    String timing = "زمن إنشاء اتصال TCP — آخر: "
-                            + item.optLong("tcpConnectLastMs", -1) + " ms"
-                            + "  •  متوسط: " + item.optLong("tcpConnectAverageMs", -1) + " ms"
-                            + "  •  أفضل: " + item.optLong("tcpConnectMinMs", -1) + " ms";
-                    TextView tcpTiming = txt(timing, 10, 0xFF8FB7FF, false);
-                    LinearLayout.LayoutParams tp = lp(-1, -2);
-                    tp.topMargin = dp(3);
-                    discoveryRows.addView(tcpTiming, tp);
-                } else if ("UDP".equals(protocol)
-                        && hasRecentUdpReply(trafficEntries, address, port,
-                                item.optLong("lastSeen", 0))) {
-                    TextView udpDuplex = txt("لوحظ إرسال واستقبال UDP من الطرف نفسه؛ ليس تأكيداً أنه خادم مباراة.", 10, 0xFF8FB7FF, false);
-                    LinearLayout.LayoutParams dp = lp(-1, -2);
-                    dp.topMargin = dp(3);
-                    discoveryRows.addView(udpDuplex, dp);
-                } else if ("UDP_RX".equals(protocol)) {
-                    TextView udpReturn = txt("تم رصد رد UDP من هذه الوجهة؛ هذا لا يمثل Ping المباراة.", 10, MUTED, false);
-                    LinearLayout.LayoutParams up = lp(-1, -2);
-                    up.topMargin = dp(3);
-                    discoveryRows.addView(udpReturn, up);
-                }
-            }
-        }
-
-        JSONObject udpDiagnosticSnapshot = UdpEndpointDiagnostics.snapshot();
-        JSONArray udpDiagnosticEndpoints = udpDiagnosticSnapshot.optJSONArray("endpoints");
-        TextView allUdpTitle = txt("تحليل جميع وجهات UDP", 13, SILVER, true);
-        LinearLayout.LayoutParams allUdpTitleParams = lp(-1, -2);
-        allUdpTitleParams.topMargin = dp(12);
-        discoveryRows.addView(allUdpTitle, allUdpTitleParams);
-        TextView udpCoverage = txt("المسجلة: " + udpDiagnosticSnapshot.optInt("trackedEndpointCount", 0)
-                + "  •  غير المسجلة بسبب حد الذاكرة: "
-                + udpDiagnosticSnapshot.optLong("untrackedDatagramsAfterEndpointLimit", 0L),
-                10, MUTED, false);
-        LinearLayout.LayoutParams udpCoverageParams = lp(-1, -2);
-        udpCoverageParams.topMargin = dp(4);
-        discoveryRows.addView(udpCoverage, udpCoverageParams);
-        if (udpDiagnosticEndpoints == null || udpDiagnosticEndpoints.length() == 0) {
-            TextView noUdp = txt("لم تُلتقط حزم UDP بعد.", 10, MUTED, false);
-            LinearLayout.LayoutParams noUdpParams = lp(-1, -2);
-            noUdpParams.topMargin = dp(5);
-            discoveryRows.addView(noUdp, noUdpParams);
-        } else {
-            int udpShown = Math.min(8, udpDiagnosticEndpoints.length());
-            for (int i = 0; i < udpShown; i++) {
-                JSONObject endpointInfo = udpDiagnosticEndpoints.optJSONObject(i);
-                if (endpointInfo == null) continue;
-                String host = endpointInfo.optString("ip", "—");
-                String domain = endpointInfo.optString("domainCurrentSession", "");
-                String role = endpointInfo.optString("roleAssessment", "UNCLASSIFIED_UDP_ENDPOINT");
-                String heading = host + ":" + endpointInfo.optInt("port", 0);
-                TextView udpEndpointTitle = txt(heading, 11, SILVER, true);
-                udpEndpointTitle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-                LinearLayout.LayoutParams udpEndpointTitleParams = lp(-1, -2);
-                udpEndpointTitleParams.topMargin = dp(7);
-                discoveryRows.addView(udpEndpointTitle, udpEndpointTitleParams);
-                String counts = "TX " + endpointInfo.optLong("txPackets", 0L)
-                        + " / RX " + endpointInfo.optLong("rxPackets", 0L)
-                        + "  •  MATCH TX/RX "
-                        + endpointInfo.optLong("matchTxPackets", 0L) + "/"
-                        + endpointInfo.optLong("matchRxPackets", 0L);
-                TextView udpCounts = txt(counts, 10, MUTED, false);
-                discoveryRows.addView(udpCounts);
-                String sizes = "أحجام TX: " + endpointInfo.optInt("txMinPayloadBytes", 0)
-                        + "–" + endpointInfo.optInt("txMaxPayloadBytes", 0)
-                        + " bytes  •  RX: " + endpointInfo.optInt("rxMinPayloadBytes", 0)
-                        + "–" + endpointInfo.optInt("rxMaxPayloadBytes", 0) + " bytes";
-                TextView udpSizes = txt(sizes, 10, MUTED, false);
-                discoveryRows.addView(udpSizes);
-                JSONObject rxTiming = endpointInfo.optJSONObject("rxInterArrival");
-                long rxP95 = rxTiming == null ? 0L : rxTiming.optLong("recentP95Ms", 0L);
-                long rxMax = rxTiming == null ? 0L : rxTiming.optLong("maxObservedMs", 0L);
-                TextView udpGaps = txt("فواصل الاستقبال p95: " + rxP95
-                        + " ms  •  أكبر فجوة: " + rxMax + " ms (ليست RTT أو فقد حزم)",
-                        10, 0xFF8FB7FF, false);
-                discoveryRows.addView(udpGaps);
-                String mapping = domain.isEmpty() ? "لا يوجد ربط DNS حالي"
-                        : domain + "  •  " + role;
-                TextView udpMapping = txt(mapping, 10, BLUE, false);
-                LinearLayout.LayoutParams mappingParams = lp(-1, -2);
-                mappingParams.topMargin = dp(2);
-                discoveryRows.addView(udpMapping, mappingParams);
-            }
-        }
-
-        View divider = new View(this);
-        divider.setBackgroundColor(LINE);
-        LinearLayout.LayoutParams dividerParams = lp(-1, 1);
-        dividerParams.topMargin = dp(12);
-        dividerParams.bottomMargin = dp(10);
-        discoveryRows.addView(divider, dividerParams);
-
-        TextView dnsTitle = txt("النطاقات المرتبطة بإجابات DNS", 13, SILVER, true);
-        discoveryRows.addView(dnsTitle);
-        if (dnsEntries.length() == 0) {
-            TextView emptyDns = txt("لم تُلتقط إجابات DNS بعد؛ قد تستخدم اللعبة عناوين مخزنة مؤقتاً أو طريقة حل أخرى.", 11, MUTED, false);
-            LinearLayout.LayoutParams p = lp(-1, -2); p.topMargin = dp(5); discoveryRows.addView(emptyDns, p);
+    private void requestApproximateLocation() {
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) return;
+        locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (locationManager == null) {
+            locationStatus.setText("خدمة الموقع غير متاحة على الجهاز.");
             return;
         }
 
-        List<JSONObject> ranked = new ArrayList<>();
-        for (int i = 0; i < dnsEntries.length(); i++) {
-            JSONObject candidate = dnsEntries.optJSONObject(i);
-            if (candidate != null) ranked.add(candidate);
-        }
-        Collections.sort(ranked, (a, b) ->
-                Long.compare(b.optLong("lastSeen", 0L), a.optLong("lastSeen", 0L)));
-        int shown = Math.min(ranked.size(), 10);
-        for (int i = 0; i < shown; i++) {
-            JSONObject item = ranked.get(i);
-            String domain = item.optString("domain", "unknown");
-            String ip = item.optString("ip", "—");
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(1);
-            TextView d = txt(domain, 12, SILVER, true);
-            TextView a = txt(ip, 11, BLUE, false);
-            a.setTypeface(Typeface.MONOSPACE, Typeface.NORMAL);
-            row.addView(d); row.addView(a);
-            TextView history = txt("مرات الرصد: " + item.optInt("observations", 1)
-                    + "  •  جلسات الظهور: " + item.optInt("sessionsSeen", 1), 10, MUTED, false);
-            LinearLayout.LayoutParams historyParams = lp(-1, -2);
-            historyParams.topMargin = dp(2);
-            row.addView(history, historyParams);
-            TextView dnsNote = txt("سجل DNS تاريخي/حالي فقط؛ لا يمثل Ping ولا يُستخدم لترتيب جودة الخوادم.", 10, MUTED, false);
-            LinearLayout.LayoutParams dnsNoteParams = lp(-1, -2);
-            dnsNoteParams.topMargin = dp(3);
-            row.addView(dnsNote, dnsNoteParams);
-            LinearLayout.LayoutParams p = lp(-1, -2); p.topMargin = dp(8); discoveryRows.addView(row, p);
-            if (i < shown - 1) {
-                View line = new View(this); line.setBackgroundColor(LINE);
-                LinearLayout.LayoutParams lp = lp(-1, 1); lp.topMargin = dp(6); discoveryRows.addView(line, lp);
-            }
-        }
-    }
-
-
-    private String fallbackTestLabel(String state) {
-        if ("ARMED".equals(state)) return "مجهّز — ينتظر اكتشاف المباراة";
-        if ("BLOCKING".equals(state)) return "إسقاط محدود لحزم الخادم الأول";
-        if ("OBSERVING".equals(state)) return "إعادة المرور ومراقبة البديل";
-        if ("ALTERNATIVE_SEEN".equals(state)) return "رُصد تدفق إلى خادم بديل";
-        if ("NO_ALTERNATIVE_OBSERVED".equals(state)) return "أُسقطت حزم ولم يُرصد بديل ضمن المهلة";
-        if ("NO_PACKETS_DROPPED".equals(state)) return "لم تُسقط حزم — الاختبار غير حاسم";
-        if ("CANCELLED".equals(state)) return "أُلغي";
-        return "غير مفعّل";
-    }
-
-    private boolean hasRecentUdpReply(JSONArray entries, String address, int port,
-                                      long outboundLastSeen) {
-        if (entries == null || address == null || outboundLastSeen <= 0) return false;
-        for (int i = 0; i < entries.length(); i++) {
-            JSONObject candidate = entries.optJSONObject(i);
-            if (candidate == null) continue;
-            if ("UDP_RX".equals(candidate.optString("protocol", ""))
-                    && address.equals(candidate.optString("address", ""))
-                    && port == candidate.optInt("port", -1)) {
-                long replyLastSeen = candidate.optLong("lastSeen", 0);
-                if (replyLastSeen > 0
-                        && Math.abs(replyLastSeen - outboundLastSeen) <= 60_000L) {
-                    return true;
+        Location best = null;
+        String[] providers = new String[]{
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.PASSIVE_PROVIDER,
+                LocationManager.GPS_PROVIDER
+        };
+        for (String provider : providers) {
+            try {
+                if (!locationManager.isProviderEnabled(provider)) continue;
+                Location candidate = locationManager.getLastKnownLocation(provider);
+                if (candidate != null && (best == null || candidate.getTime() > best.getTime())) {
+                    best = candidate;
                 }
-            }
+            } catch (SecurityException | IllegalArgumentException ignored) { }
         }
-        return false;
+        if (best != null && System.currentTimeMillis() - best.getTime() < 24L * 60L * 60L * 1000L) {
+            acceptLocation(best);
+            return;
+        }
+
+        locationStatus.setText("جارٍ الحصول على موقع تقريبي من Android…");
+        try {
+            pendingLocationListener = new LocationListener() {
+                @Override
+                public void onLocationChanged(Location location) {
+                    acceptLocation(location);
+                    stopLocationUpdates();
+                }
+                @Override public void onProviderEnabled(String provider) { }
+                @Override public void onProviderDisabled(String provider) { }
+                @Override public void onStatusChanged(String provider, int status, android.os.Bundle extras) { }
+            };
+            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                locationManager.requestSingleUpdate(LocationManager.NETWORK_PROVIDER,
+                        pendingLocationListener, Looper.getMainLooper());
+                locationTimeout = () -> {
+                    stopLocationUpdates();
+                    if (latestLocation == null) {
+                        locationStatus.setText("تعذر الحصول على موقع حديث؛ سيعمل الاكتشاف دون ترتيب المناطق.");
+                    }
+                };
+                mainHandler.postDelayed(locationTimeout, 12000);
+            } else {
+                locationStatus.setText("فعّل خدمة الموقع للحصول على ترتيب جغرافي للمناطق.");
+            }
+        } catch (SecurityException | IllegalArgumentException error) {
+            locationStatus.setText("تعذر الحصول على الموقع؛ سيعمل الاكتشاف دون ترتيب المناطق.");
+            stopLocationUpdates();
+        }
     }
 
-    @Override protected void onResume() {
-        super.onResume();
-        refreshDiscoveryCard();
-        refreshShizukuCard();
+    private void acceptLocation(Location location) {
+        if (location == null) return;
+        latestLocation = new Location(location);
+        getSharedPreferences("lucci_local_location", MODE_PRIVATE).edit()
+                .putFloat("latitude", (float) location.getLatitude())
+                .putFloat("longitude", (float) location.getLongitude())
+                .putLong("captured_at", location.getTime())
+                .apply();
+        renderLocationStatus();
     }
 
-    private View probeCard() {
-        LinearLayout c=card(); c.setPadding(dp(15),dp(15),dp(15),dp(15));
-        c.addView(txt("اختبار عنوان يدوي",17,SILVER,true));
-        TextView hint=txt("أدخل نطاقاً أو IP ومنفذاً لفحص DNS ومحاولة إنشاء اتصال TCP.",12,MUTED,false);
-        LinearLayout.LayoutParams hp=lp(-1,-2); hp.topMargin=dp(6); c.addView(hint,hp);
-        LinearLayout fields=new LinearLayout(this); fields.setGravity(Gravity.CENTER_VERTICAL);
-        hostInput=input("النطاق أو IP",false); fields.addView(hostInput,new LinearLayout.LayoutParams(0,-1,1));
-        fields.addView(new View(this),new LinearLayout.LayoutParams(dp(8),1));
-        portInput=input("443",true); portInput.setText("443"); fields.addView(portInput,lp(78,-1));
-        LinearLayout.LayoutParams fp=lp(-1,50); fp.topMargin=dp(12); c.addView(fields,fp);
-        testButton=button("اختبر الاتصال",true); LinearLayout.LayoutParams bp=lp(-1,48); bp.topMargin=dp(10); c.addView(testButton,bp);
-        testButton.setOnClickListener(v->startProbe());
-        TextView n=txt("زمن TCP ليس Ping اللعبة، ولا يثبت أن العنوان تابع لخادم مباراة.",10,0xFFE8B66A,false);
-        LinearLayout.LayoutParams np=lp(-1,-2); np.topMargin=dp(9); c.addView(n,np); return c;
+    private void renderLocationStatus() {
+        if (locationStatus == null) return;
+        if (latestLocation == null) {
+            locationStatus.setText("موقعك التقريبي: لم يتوفر موقع حديث بعد.");
+            return;
+        }
+        String nearest = catalogSnapshot == null
+                ? "قاعدة المناطق لم تكتمل بعد"
+                : catalogSnapshot.nearestVerifiedRegion(
+                        latestLocation.getLatitude(), latestLocation.getLongitude());
+        locationStatus.setText("تم تحديد موقع تقريبي على الجهاز. " + nearest);
     }
 
-    private View resultsCard() {
-        LinearLayout c=card(); c.setPadding(dp(15),dp(15),dp(15),dp(15)); c.addView(txt("نتائج الفحص",17,SILVER,true));
-        resultSummary=txt("لم يتم إجراء اختبار بعد.",12,MUTED,false);
-        LinearLayout.LayoutParams sp=lp(-1,-2); sp.topMargin=dp(7); c.addView(resultSummary,sp);
-        resultsContainer=new LinearLayout(this); resultsContainer.setOrientation(1);
-        LinearLayout.LayoutParams rp=lp(-1,-2); rp.topMargin=dp(10); c.addView(resultsContainer,rp); return c;
+    private void stopLocationUpdates() {
+        if (locationManager != null && pendingLocationListener != null) {
+            try { locationManager.removeUpdates(pendingLocationListener); }
+            catch (SecurityException ignored) { }
+        }
+        pendingLocationListener = null;
+        if (locationTimeout != null) {
+            mainHandler.removeCallbacks(locationTimeout);
+            locationTimeout = null;
+        }
     }
 
-    private View noteCard() {
-        LinearLayout c=card(); c.setPadding(dp(14),dp(13),dp(14),dp(13));
-        c.addView(txt("حدود محرك VPN الحالية",13,SILVER,true));
-        TextView b=txt("المحرك يمرّر TCP وUDP الخاصين بـ OPBR عبر Hev ووسيط SOCKS5 محلي، ويصنف مرشحي خوادم المباريات عند تطابق نطاق obr-…-act-… مع IP وحركة UDP/6001 ثنائية الاتجاه. التنفيذ الحالي يوجه IPv4 فقط؛ IPv6 يواصل استخدام مساره الطبيعي خارج النفق. لا يقيس التطبيق Ping اللعبة الحقيقي. اختبار الانتقال الاختياري يسقط حزم أول مرشح لمدة 6 ثوانٍ ثم يعيد التمرير تلقائياً؛ وقد يقطع المباراة.",11,MUTED,false);
-        LinearLayout.LayoutParams p=lp(-1,-2); p.topMargin=dp(6); c.addView(b,p); return c;
+    private LinearLayout card() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setPadding(dp(14), dp(14), dp(14), dp(14));
+        view.setBackground(shape(PANEL, 0xFF263B5B, 16));
+        return view;
     }
 
-    private void startProbe() {
-        String host=hostInput.getText().toString().trim(), portText=portInput.getText().toString().trim();
-        if(host.isEmpty()){hostInput.setError("أدخل نطاقاً أو عنوان IP");hostInput.requestFocus();return;}
-        final int port;
-        try{port=Integer.parseInt(portText);if(port<1||port>65535)throw new NumberFormatException();}
-        catch(NumberFormatException e){portInput.setError("منفذ غير صالح");portInput.requestFocus();return;}
-        try{InputMethodManager m=(InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);if(m!=null)m.hideSoftInputFromWindow(hostInput.getWindowToken(),0);}catch(Exception ignored){}
-        testButton.setEnabled(false);testButton.setText("جارٍ الاختبار...");resultSummary.setText("يتم حل DNS وقياس إنشاء اتصال TCP...");resultsContainer.removeAllViews();
-        worker.execute(()->{try{List<ProbeResult> results=EndpointProbe.run(host,port);runOnUiThread(()->{if(!destroyed)showResults(results);});}
-            catch(IllegalArgumentException e){runOnUiThread(()->{if(!destroyed)showError(e.getMessage());});}
-            catch(IOException e){runOnUiThread(()->{if(!destroyed)showError("تعذر حل النطاق أو الوصول إلى الشبكة. تحقق من العنوان والإنترنت.");});}});
+    private Button button(String label, boolean primary) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setTextSize(14);
+        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        button.setTextColor(SILVER);
+        button.setBackground(shape(primary ? 0xFF123A79 : 0xFF151D2C,
+                primary ? BLUE : 0xFF34445E, 16));
+        return button;
     }
-    private void showResults(List<ProbeResult> results) {
-        testButton.setEnabled(true);testButton.setText("اختبر الاتصال");
-        if(results==null||results.isEmpty()){resultSummary.setText("لم يُرجع DNS أي عنوان.");return;}
-        int ok=0;for(int i=0;i<results.size();i++){ProbeResult r=results.get(i);if(r.connected)ok++;resultsContainer.addView(resultRow(r));
-            if(i<results.size()-1){View line=new View(this);line.setBackgroundColor(LINE);LinearLayout.LayoutParams p=lp(-1,1);p.topMargin=dp(9);p.bottomMargin=dp(9);resultsContainer.addView(line,p);}}
-        resultSummary.setText("العناوين: "+results.size()+"  •  اتصالات TCP الناجحة: "+ok);
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        return view;
     }
-    private View resultRow(ProbeResult r) {
-        LinearLayout row=new LinearLayout(this);row.setOrientation(1);LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView address=txt(r.address,13,SILVER,true);address.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);top.addView(address,new LinearLayout.LayoutParams(0,-2,1));
-        top.addView(txt(QualityClassifier.label(r),10,QualityClassifier.color(r),true));row.addView(top);
-        String timing="DNS: "+r.dnsMillis+" ms"+(r.connected?"    TCP: "+r.connectMillis+" ms":"    "+r.detail);
-        TextView details=txt(timing,11,MUTED,false);LinearLayout.LayoutParams p=lp(-1,-2);p.topMargin=dp(5);row.addView(details,p);return row;
+
+    private GradientDrawable shape(int color, int stroke, int radiusDp) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radiusDp));
+        drawable.setStroke(dp(1), stroke);
+        return drawable;
     }
-    private void showError(String s){testButton.setEnabled(true);testButton.setText("اختبر الاتصال");resultSummary.setText(s==null?"حدث خطأ غير متوقع.":s);}
-    private EditText input(String hint,boolean numeric){EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(13);e.setTextColor(SILVER);e.setHintTextColor(MUTED);e.setHint(hint);e.setPadding(dp(11),dp(7),dp(11),dp(7));e.setBackground(shape(RAISED,LINE,1,10));e.setInputType(numeric?2:33);e.setImeOptions(EditorInfo.IME_ACTION_DONE);return e;}
-    private Button button(String s,boolean primary){Button b=new Button(this);b.setText(s);b.setTextColor(SILVER);b.setTextSize(13);b.setAllCaps(false);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setBackground(shape(primary?BLUE:0xFF123A79,primary?BLUE:0xFF376FC1,1,12));return b;}
-    private LinearLayout card(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setBackground(shape(PANEL,LINE,1,16));return l;}
-    private TextView txt(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setGravity(Gravity.CENTER_VERTICAL);t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));return t;}
-    private GradientDrawable shape(int color,int stroke,int sw,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));if(sw>0)d.setStroke(dp(sw),stroke);return d;}
-    private GradientDrawable gradient(int[] colors,int stroke,int sw,int radius){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,colors);d.setCornerRadius(dp(radius));if(sw>0)d.setStroke(dp(sw),stroke);return d;}
-    private View gap(int h){View v=new View(this);v.setLayoutParams(new LinearLayout.LayoutParams(1,dp(h)));return v;}
-    private LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w<0?w:dp(w),h<0?h:dp(h));}
-    private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
-    @Override protected void onDestroy(){destroyed=true;Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener);if(privilegeServiceBound){try{Shizuku.unbindUserService(new Shizuku.UserServiceArgs(new ComponentName(getPackageName(),PrivilegeUserService.class.getName())).daemon(false).processNameSuffix("privilege").debuggable(BuildConfig.DEBUG).version(1),privilegeConnection,true);}catch(Exception ignored){}}worker.shutdownNow();super.onDestroy();}
+
+    private GradientDrawable gradient(int[] colors) {
+        GradientDrawable drawable = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, colors);
+        drawable.setCornerRadius(dp(20));
+        drawable.setStroke(dp(1), 0xFF244B82);
+        return drawable;
+    }
+
+    private LinearLayout.LayoutParams lp(int width, int height) {
+        return new LinearLayout.LayoutParams(width < 0 ? width : dp(width),
+                height < 0 ? height : dp(height));
+    }
+
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
 }

@@ -17,8 +17,8 @@ android {
         // Keep this aligned with the native dependency; do not override its manifest.
         minSdk 29
         targetSdk 34
-        versionCode 21
-        versionName '0.9.4'
+        versionCode 22
+        versionName '1.0.0'
     }
 
     compileOptions {

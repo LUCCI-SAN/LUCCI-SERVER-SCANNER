@@ -115,6 +115,9 @@ public final class MatchServerTracker {
         String normalizedDomain = domain.trim().toLowerCase(Locale.ROOT);
         String normalizedIp = ip.trim();
         String previous = DOMAIN_BY_IP.put(normalizedIp, normalizedDomain);
+        // Persist hostname/IP metadata locally so new game server names can be reviewed
+        // and matched against future remote catalogue revisions.
+        ServerDiscoveryStore.record(context, normalizedDomain, normalizedIp);
         if (!normalizedDomain.equals(previous)) {
             addEvent(context, "تم ربط نطاق خادم مباراة مرشح " + normalizedDomain
                     + " بعنوان " + normalizedIp + ".");
