@@ -2,6 +2,11 @@
 
 ## Version 0.9.3 — comprehensive passive diagnostics
 
+## Version 0.9.4 — standalone UDP diagnostics export
+
+- Adds a dedicated Statistics button that copies only `udpEndpointDiagnostics` as formatted JSON, independent of the full diagnostic report.
+- The export uses the same in-memory passive endpoint snapshot as the full report; it does not start probes, change routing, or modify forwarded packets.
+
 - Records metadata for every UDP destination IP/port successfully observed by the local SOCKS relay, not only UDP/5111 and UDP/6001.
 - Per-endpoint records include TX/RX packet and byte counts, Lobby/Match phase counts, payload-size histograms, and independent TX/RX inter-arrival summaries.
 - Inter-arrival percentiles are explicitly descriptive timing only. They are not RTT, loss, or proof of server delay.
