@@ -78,6 +78,7 @@ public class DnsMonitorVpnService extends VpnService {
                 MatchServerTracker.tick(DnsMonitorVpnService.this);
                 PreMatchUdpProbeTracker.flush(DnsMonitorVpnService.this);
                 RelayDiagnostics.flush(DnsMonitorVpnService.this);
+                DeviceTelemetry.recordIfDue(DnsMonitorVpnService.this);
             } catch (Throwable ignored) {
             }
             watchdogHandler.postDelayed(this, 500);
@@ -158,6 +159,7 @@ public class DnsMonitorVpnService extends VpnService {
             // interfaces, then advertise loopback to Hev so its relay packets do
             // not get routed back into the VPN's default IPv4 route.
             RelayDiagnostics.beginSession(this);
+            DeviceTelemetry.beginSession(this);
             ObservedEndpointStore.beginSession(this);
             ObservedTrafficStore.beginSession(this);
             MatchServerTracker.beginSession(this);
