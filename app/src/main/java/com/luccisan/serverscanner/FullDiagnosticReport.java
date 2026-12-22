@@ -29,7 +29,7 @@ public final class FullDiagnosticReport {
         RelayDiagnostics.flush(context);
         JSONObject root = new JSONObject();
         long now = System.currentTimeMillis();
-        root.put("schema", "lucci.full-diagnostic.v1");
+        root.put("schema", "lucci.full-diagnostic.v2");
         root.put("generatedAtEpochMs", now);
         java.text.SimpleDateFormat utcFormat = new java.text.SimpleDateFormat(
                 "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US);
@@ -138,14 +138,26 @@ public final class FullDiagnosticReport {
         root.put("matchDetection", MatchServerTracker.snapshot(context));
         root.put("passiveRttFeasibility", PreMatchUdpProbeTracker.matchRttFeasibilitySnapshot());
         root.put("passiveUdpAnalysis", PreMatchUdpProbeTracker.snapshot(context));
+        root.put("udpEndpointDiagnostics", UdpEndpointDiagnostics.snapshot());
         root.put("observedDestinations", ObservedTrafficStore.getDestinations(context));
         root.put("dnsAssociations", ObservedEndpointStore.getEndpoints(context));
+        root.put("dnsAssociationsCurrentSession", ObservedEndpointStore.getCurrentSessionEndpoints(context));
+        JSONObject coverage = new JSONObject();
+        coverage.put("udpAllPortsObservedAtRelay", true);
+        coverage.put("udpPayloadContentsStored", false);
+        coverage.put("dnsMappingUsedForMatchDetectionIsCurrentSessionOnly", true);
+        coverage.put("activeTcp443EndpointChecksEnabled", false);
+        coverage.put("ipv4TunnelOnly", true);
+        coverage.put("udpGapSamplesAreRtt", false);
+        coverage.put("bidirectionalUdpAloneProvesMatchServer", false);
+        root.put("diagnosticCoverage", coverage);
         root.put("relayEvents", RelayDiagnostics.getEvents(context));
         root.put("deviceNetworkTimeline", DeviceTelemetry.snapshot(context));
         JSONObject limits = new JSONObject();
         limits.put("payloadBytesStored", false);
         limits.put("tokenValuesStored", false);
         limits.put("activeProbesSent", false);
+        limits.put("activeTcpConnectChecksEnabled", false);
         limits.put("automaticBlockingEnabled", false);
         limits.put("packetDelayOrDropByDiagnosticCapture", false);
         limits.put("ipv4TunnelOnly", true);
