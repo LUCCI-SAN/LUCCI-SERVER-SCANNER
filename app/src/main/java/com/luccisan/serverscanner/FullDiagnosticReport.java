@@ -157,7 +157,9 @@ public final class FullDiagnosticReport {
         root.put("deviceNetworkTimeline", DeviceTelemetry.snapshot(context));
         JSONObject limits = new JSONObject();
         limits.put("payloadBytesStored", false);
-        limits.put("tokenValuesStored", false);
+        limits.put("payloadBytesPersisted", false);
+        limits.put("tokenValuesPersisted", false);
+        limits.put("transientTokenValuesHeldInMemoryForCorrelation", true);
         limits.put("activeProbesSent", false);
         limits.put("activeTcpConnectChecksEnabled", false);
         limits.put("automaticBlockingEnabled", false);
