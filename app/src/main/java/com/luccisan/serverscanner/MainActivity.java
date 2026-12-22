@@ -210,7 +210,7 @@ public class MainActivity extends Activity {
         lobby.setOnClickListener(v -> setTrafficPhase("LOBBY"));
         TextView phase = txt("المرحلة الحالية: " + ("MATCH".equals(ObservedTrafficStore.getPhase(this)) ? "داخل المباراة" : "الواجهة الرئيسية / خارج المباراة"), 12, BLUE, true);
         LinearLayout.LayoutParams ph = lp(-1, -2); ph.topMargin = dp(10); c.addView(phase, ph);
-        Button copy = button("نسخ التقرير النصي الكامل", true);
+        Button copy = button("نسخ التقرير الشامل JSON", true);
         LinearLayout.LayoutParams cp = lp(-1, 48); cp.topMargin = dp(14); c.addView(copy, cp);
         copy.setOnClickListener(v -> copyDiagnosticReport());
         Button markLag = button("تسجيل تأخر ملحوظ الآن", false);
