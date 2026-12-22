@@ -438,7 +438,7 @@ public class DnsMonitorVpnService extends VpnService {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
                     "LUCCI OPBR VPN Engine", NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("محرك تمرير اتصال OPBR وتشخيص الوجهات المرصودة.");
+            channel.setDescription("تشغيل LUCCI واكتشاف سيرفرات OPBR في الخلفية.");
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) manager.createNotificationChannel(channel);
         }
@@ -451,23 +451,11 @@ public class DnsMonitorVpnService extends VpnService {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        Intent matchStart = new Intent(this, DnsMonitorVpnService.class);
-        matchStart.setAction(ACTION_MATCH_START);
-        PendingIntent matchStartPending = PendingIntent.getService(this, 7316, matchStart, flags);
-        Intent matchEnd = new Intent(this, DnsMonitorVpnService.class);
-        matchEnd.setAction(ACTION_MATCH_END);
-        PendingIntent matchEndPending = PendingIntent.getService(this, 7317, matchEnd, flags);
-        boolean inMatch = "MATCH".equals(ObservedTrafficStore.getPhase(this));
         return builder.setSmallIcon(android.R.drawable.ic_menu_info_details)
-                .setContentTitle("LUCCI — محرك VPN")
-                .setContentText(inMatch
-                        ? "تسجيل المباراة نشط — اضغط إنهاء المباراة عند العودة."
-                        : "المراقبة تعمل — اضغط بدء المباراة عند دخول المعركة.")
+                .setContentTitle("LUCCI — محرك اللعبة")
+                .setContentText("اكتشاف سيرفرات OPBR يعمل في الخلفية.")
                 .setContentIntent(content)
-                .addAction(android.R.drawable.ic_media_play, "بدء المباراة", matchStartPending)
-                .addAction(android.R.drawable.ic_media_pause, "إنهاء المباراة", matchEndPending)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build();
-    }
-}
+    }}
