@@ -2,7 +2,7 @@
 
 The Android app reads this file over HTTPS:
 
-`https://raw.githubusercontent.com/LUCCI-SAN/LUCCI-SERVER-SCANNER/main/server-catalog/catalog.json`
+`https://raw.githubusercontent.com/LUCCI-SAN/LUCCI-SERVER-SCANNER/feat/location-aware-server-catalog/server-catalog/catalog.json`
 
 The catalogue is deliberately read-only to the mobile app. New observations are stored locally and must be reviewed before a maintainer adds them here.
 
