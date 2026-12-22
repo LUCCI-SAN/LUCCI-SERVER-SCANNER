@@ -15,7 +15,21 @@ public final class ObservedEndpointStore {
 
     public static synchronized void beginSession(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        prefs.edit().putString("active_session", UUID.randomUUID().toString()).apply();
+        JSONArray existing = getEndpoints(context);
+        JSONArray migrated = new JSONArray();
+        for (int i = 0; i < existing.length(); i++) {
+            JSONObject item = existing.optJSONObject(i);
+            if (item == null) continue;
+            // Remove legacy TCP/443 probe labels from reports created by older builds.
+            item.remove("tcpTested");
+            item.remove("tcpReachable");
+            item.remove("tcpMillis");
+            item.remove("quality");
+            item.remove("testedAt");
+            migrated.put(item);
+        }
+        prefs.edit().putString(KEY_ENDPOINTS, migrated.toString())
+                .putString("active_session", UUID.randomUUID().toString()).apply();
     }
 
     public static synchronized void record(Context context, String domain, String ip) {
