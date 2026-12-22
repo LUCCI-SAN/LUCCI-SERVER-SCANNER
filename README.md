@@ -1,5 +1,25 @@
 # LUCCI SERVER SCANNER
 
+## Version 0.9.3 — comprehensive passive diagnostics
+
+- Records metadata for every UDP destination IP/port successfully observed by the local SOCKS relay, not only UDP/5111 and UDP/6001.
+- Per-endpoint records include TX/RX packet and byte counts, Lobby/Match phase counts, payload-size histograms, and independent TX/RX inter-arrival summaries.
+- Inter-arrival percentiles are explicitly descriptive timing only. They are not RTT, loss, or proof of server delay.
+- Current-session DNS mappings are separated from historical DNS records. Match detection no longer seeds its IP/domain map from DNS observations made in previous sessions.
+- Removes active TCP/443 reachability checks against DNS endpoints. Real TCP connection establishment timings are retained only when they belong to actual OPBR TCP CONNECT traffic.
+- The full JSON report includes all-port UDP diagnostics, current-session DNS associations, explicit coverage limits, and a bounded endpoint cap with an overflow counter.
+- UDP payload contents are not stored by the new all-port tracker. The existing 6001 field scanner remains a correlation heuristic only; it does not validate protocol semantics or authorize server ranking/blocking.
+- Adds tests for all-port direction/phase accounting, payload-size families, inter-arrival gaps, current-session DNS scope, endpoint-cap reporting, variable packet lengths, and independent random traffic.
+
+## Remaining measurement limits
+
+- IPv6 is still outside the VPN tunnel and is not covered by the relay telemetry.
+- A match-domain name plus UDP/6001 remains a candidate heuristic, not proof of a dedicated match-server role.
+- The current packet-field scanner does not establish the meaning of sequence, acknowledgement, timestamp, or request-ID fields. No RTT or packet-loss verdict is approved for server selection.
+- These diagnostics do not predict the quality of a future match server before the game connects to it.
+- No active UDP probes are sent and the new diagnostic capture does not modify, delay, or drop forwarded packets.
+
+
 Android network-diagnostics prototype for One Piece Bounty Rush (OPBR).
 
 ## Current engine milestone (0.9.0)
