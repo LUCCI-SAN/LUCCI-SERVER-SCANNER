@@ -24,16 +24,10 @@ import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
-import java.net.Socket;
-import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class DnsMonitorVpnService extends VpnService {
     public static final String ACTION_START = "com.luccisan.serverscanner.DNS_START";
@@ -55,8 +49,6 @@ public class DnsMonitorVpnService extends VpnService {
     private ConnectivityManager connectivityManager;
     private Network underlyingNetwork;
     private ConnectivityManager.NetworkCallback networkCallback;
-    private ExecutorService probeExecutor;
-    private final Set<String> probedIps = ConcurrentHashMap.newKeySet();
     private final Handler watchdogHandler = new Handler(Looper.getMainLooper());
     private final Runnable engineWatchdog = new Runnable() {
         @Override
@@ -160,6 +152,7 @@ public class DnsMonitorVpnService extends VpnService {
             // not get routed back into the VPN's default IPv4 route.
             RelayDiagnostics.beginSession(this);
             DeviceTelemetry.beginSession(this);
+            UdpEndpointDiagnostics.beginSession();
             ObservedEndpointStore.beginSession(this);
             ObservedTrafficStore.beginSession(this);
             MatchServerTracker.beginSession(this);
@@ -177,6 +170,8 @@ public class DnsMonitorVpnService extends VpnService {
 
                 @Override
                 public void onUdpPacket(String address, int port, boolean outbound, byte[] payload) {
+                    UdpEndpointDiagnostics.record(address, port, outbound, payload.length,
+                            ObservedTrafficStore.getPhase(DnsMonitorVpnService.this));
                     PreMatchUdpProbeTracker.onDatagram(
                             DnsMonitorVpnService.this, address, port, outbound, payload);
                 }
@@ -214,7 +209,7 @@ public class DnsMonitorVpnService extends VpnService {
                     ObservedEndpointStore.record(DnsMonitorVpnService.this, domain, address);
                     MatchServerTracker.onDnsResolved(DnsMonitorVpnService.this, domain, address);
                     PreMatchUdpProbeTracker.onDnsResolved(domain, address);
-                    probeEndpoint(address);
+                    UdpEndpointDiagnostics.onDnsResolved(domain, address);
                 }
             });
             int socksPort = pendingSocks.start();
@@ -262,8 +257,6 @@ public class DnsMonitorVpnService extends VpnService {
 
             socksServer = pendingSocks;
             hevConfig = config;
-            probeExecutor = Executors.newFixedThreadPool(2);
-            probedIps.clear();
             running = true;
             ObservedEndpointStore.setState(this, true,
                     "محرك VPN يعمل: تمرير TCP/UDP لـ OPBR عبر Hev دون حجب الخوادم. IPv4 فقط حالياً.");
@@ -392,36 +385,6 @@ public class DnsMonitorVpnService extends VpnService {
         return config;
     }
 
-    // TCP/443 is a coarse reachability measurement only; it is not match ping.
-    private void probeEndpoint(String ip) {
-        if (ip == null || ip.isEmpty() || probedIps.size() >= 80 || !probedIps.add(ip)) return;
-        ExecutorService executor = probeExecutor;
-        if (executor == null || executor.isShutdown()) return;
-        try {
-            executor.execute(() -> {
-                long started = System.nanoTime();
-                boolean reachable = false;
-                long elapsed = -1;
-                try (Socket socket = new Socket()) {
-                    Network network = underlyingNetwork;
-                    if (network != null) {
-                        network.bindSocket(socket);
-                    } else if (!protect(socket)) {
-                        throw new IOException("تعذر حماية اتصال الاختبار.");
-                    }
-                    socket.connect(new InetSocketAddress(ip, 443), 1800);
-                    elapsed = (System.nanoTime() - started) / 1_000_000L;
-                    reachable = true;
-                } catch (Exception ignored) {
-                    // A closed TCP/443 port does not mean the game endpoint is offline.
-                }
-                ObservedEndpointStore.recordProbe(this, ip, reachable, elapsed);
-            });
-        } catch (RuntimeException ignored) {
-            // The monitor may be stopping while a DNS response is being processed.
-        }
-    }
-
     private void fail(String message) {
         running = false;
         stopEngineResources();
@@ -443,10 +406,6 @@ public class DnsMonitorVpnService extends VpnService {
         if (socksServer != null) {
             socksServer.close();
             socksServer = null;
-        }
-        if (probeExecutor != null) {
-            probeExecutor.shutdownNow();
-            probeExecutor = null;
         }
         try {
             if (vpnInterface != null) vpnInterface.close();
