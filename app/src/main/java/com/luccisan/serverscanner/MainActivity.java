@@ -212,6 +212,9 @@ public class MainActivity extends Activity {
         Button copy = button("نسخ التقرير الشامل JSON", true);
         LinearLayout.LayoutParams cp = lp(-1, 48); cp.topMargin = dp(14); c.addView(copy, cp);
         copy.setOnClickListener(v -> copyDiagnosticReport());
+        Button copyUdp = button("نسخ تشخيص جميع منافذ UDP فقط", true);
+        LinearLayout.LayoutParams udpParams = lp(-1, 48); udpParams.topMargin = dp(9); c.addView(copyUdp, udpParams);
+        copyUdp.setOnClickListener(v -> copyUdpEndpointDiagnostics());
         Button markLag = button("تسجيل تأخر ملحوظ الآن", false);
         LinearLayout.LayoutParams lagParams = lp(-1, 44); lagParams.topMargin = dp(9); c.addView(markLag, lagParams);
         markLag.setOnClickListener(v -> {
@@ -243,6 +246,22 @@ public class MainActivity extends Activity {
         } catch (Exception error) {
             android.widget.Toast.makeText(this,
                     "تعذر إنشاء التقرير: " + error.getClass().getSimpleName(),
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void copyUdpEndpointDiagnostics() {
+        try {
+            String report = UdpEndpointDiagnostics.snapshot().toString(2);
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard == null) throw new IllegalStateException("Clipboard unavailable");
+            clipboard.setPrimaryClip(ClipData.newPlainText("LUCCI UDP endpoint diagnostics JSON", report));
+            android.widget.Toast.makeText(this,
+                    "تم نسخ تشخيص UDP فقط بصيغة JSON. الصقه في المحادثة.",
+                    android.widget.Toast.LENGTH_LONG).show();
+        } catch (Exception error) {
+            android.widget.Toast.makeText(this,
+                    "تعذر نسخ تشخيص UDP: " + error.getClass().getSimpleName(),
                     android.widget.Toast.LENGTH_LONG).show();
         }
     }
