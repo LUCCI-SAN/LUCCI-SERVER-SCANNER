@@ -213,6 +213,12 @@ public class MainActivity extends Activity {
         Button copy = button("نسخ التقرير النصي الكامل", true);
         LinearLayout.LayoutParams cp = lp(-1, 48); cp.topMargin = dp(14); c.addView(copy, cp);
         copy.setOnClickListener(v -> copyDiagnosticReport());
+        Button markLag = button("تسجيل تأخر ملحوظ الآن", false);
+        LinearLayout.LayoutParams lagParams = lp(-1, 44); lagParams.topMargin = dp(9); c.addView(markLag, lagParams);
+        markLag.setOnClickListener(v -> {
+            RelayDiagnostics.event(this, "USER_MARKER: noticeable_gameplay_lag");
+            android.widget.Toast.makeText(this, "سُجل توقيت التأخر في أحداث الجلسة.", android.widget.Toast.LENGTH_SHORT).show();
+        });
         TextView hint = txt("بعد نسخ التقرير، الصقه مباشرة في المحادثة. سيشمل الوجهات وDNS والإحصاءات وأوقات الرصد والمرحلة التي سُجلت فيها.", 11, MUTED, false);
         LinearLayout.LayoutParams hp = lp(-1, -2); hp.topMargin = dp(8); c.addView(hint, hp);
         return c;
@@ -227,67 +233,18 @@ public class MainActivity extends Activity {
     }
 
     private void copyDiagnosticReport() {
-        StringBuilder report = new StringBuilder();
-        report.append("LUCCI SERVER SCANNER - تقرير تشخيصي\n");
-        report.append("وقت التصدير: ").append(android.text.format.DateFormat.format("yyyy-MM-dd HH:mm:ss", System.currentTimeMillis())).append("\n");
-        report.append("المرحلة الحالية: ").append(ObservedTrafficStore.getPhase(this)).append("\n");
-        report.append("حالة المحرك: ").append(ObservedEndpointStore.getStatus(this)).append("\n");
-        report.append("=== اكتشاف المباراة واختبار الانتقال ===\n");
-        report.append(MatchServerTracker.snapshot(this).toString()).append("\n\n");
-        PreMatchUdpProbeTracker.flush(this);
-        report.append("=== قرار قابلية قياس RTT السلبي لخوادم المباراة ===\n");
-        report.append(PreMatchUdpProbeTracker.matchRttFeasibilitySnapshot().toString()).append("\n\n");
-        report.append("=== التحليل السلبي لحركة UDP/5111 وUDP/6001 ===\n");
-        report.append(PreMatchUdpProbeTracker.snapshot(this).toString()).append("\n\n");
-        JSONArray traffic = ObservedTrafficStore.getDestinations(this);
-        report.append("=== وجهات TCP/UDP ===\n");
-        for (int i = 0; i < traffic.length(); i++) {
-            JSONObject item = traffic.optJSONObject(i);
-            if (item == null) continue;
-            report.append(item.optString("protocol")).append(" ")
-                    .append(item.optString("address")).append(":").append(item.optInt("port"))
-                    .append(" | observations=").append(item.optInt("observations"))
-                    .append(" | lobby=").append(item.optInt("lobbyObservations"))
-                    .append(" | match=").append(item.optInt("matchObservations"))
-                    .append(" | firstSeen=").append(item.optLong("firstSeen"))
-                    .append(" | lastSeen=").append(item.optLong("lastSeen"));
-            if (item.has("tcpConnectCount")) {
-                report.append(" | TCP connect count=").append(item.optInt("tcpConnectCount"))
-                        .append(" average=").append(item.optLong("tcpConnectAverageMs")).append("ms");
-            }
-            report.append("\n");
-        }
-        report.append("\n=== DNS ===\n");
-        JSONArray dns = ObservedEndpointStore.getEndpoints(this);
-        for (int i = 0; i < dns.length(); i++) {
-            JSONObject item = dns.optJSONObject(i);
-            if (item == null) continue;
-            report.append(item.optString("domain")).append(" -> ").append(item.optString("ip"))
-                    .append(" | observations=").append(item.optInt("observations"))
-                    .append(" | firstSeen=").append(item.optLong("firstSeen"))
-                    .append(" | lastSeen=").append(item.optLong("lastSeen"));
-            if (item.optBoolean("tcpTested")) {
-                report.append(" | TCP/443=").append(item.optBoolean("tcpReachable")
-                        ? item.optLong("tcpMillis") + "ms" : "unavailable");
-            }
-            report.append("\n");
-        }
-        long[] relay = RelayDiagnostics.snapshot(this);
-        report.append("\n=== RELAY ===\n");
-        report.append("SOCKS accepts=").append(relay[RelayDiagnostics.SOCKS_ACCEPTS])
-                .append(" greetings=").append(relay[RelayDiagnostics.SOCKS_GREETINGS])
-                .append(" requests=").append(relay[RelayDiagnostics.SOCKS_REQUESTS]).append("\n");
-        report.append("TCP attempts=").append(relay[RelayDiagnostics.TCP_ATTEMPTS])
-                .append(" success=").append(relay[RelayDiagnostics.TCP_SUCCESS])
-                .append(" failures=").append(relay[RelayDiagnostics.TCP_FAILURES]).append("\n");
-        report.append("UDP tx packets=").append(relay[RelayDiagnostics.UDP_GAME_TO_SERVER_PACKETS])
-                .append(" rx packets=").append(relay[RelayDiagnostics.UDP_SERVER_TO_GAME_PACKETS])
-                .append(" send failures=").append(relay[RelayDiagnostics.UDP_SEND_FAILURES]).append("\n");
-        report.append("\nNote: UDP/5111 section is passive current-session Lobby traffic only. Packet spacing is not RTT. Exact-payload return matches are diagnostic candidates, not proof of game-protocol RTT. No probe packets are generated and no server traffic is blocked by this measurement. Match candidates require an obr-*-act-* DNS mapping and UDP/6001 traffic. MATCH_ACTIVE is a network heuristic, not direct game-state access. Fallback test only drops outbound UDP/6001 to the first candidate for 6 seconds, then restores forwarding; alternative traffic does not prove gameplay recovery. TCP connect time is not in-game ping.\n");
-        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard != null) {
-            clipboard.setPrimaryClip(ClipData.newPlainText("LUCCI diagnostic report", report.toString()));
-            android.widget.Toast.makeText(this, "تم نسخ التقرير. الصقه في المحادثة.", android.widget.Toast.LENGTH_LONG).show();
+        try {
+            String report = FullDiagnosticReport.build(this).toString(2);
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard == null) throw new IllegalStateException("Clipboard unavailable");
+            clipboard.setPrimaryClip(ClipData.newPlainText("LUCCI full diagnostic JSON", report));
+            android.widget.Toast.makeText(this,
+                    "تم نسخ التقرير الشامل بصيغة JSON. الصقه كاملاً في المحادثة.",
+                    android.widget.Toast.LENGTH_LONG).show();
+        } catch (Exception error) {
+            android.widget.Toast.makeText(this,
+                    "تعذر إنشاء التقرير: " + error.getClass().getSimpleName(),
+                    android.widget.Toast.LENGTH_LONG).show();
         }
     }
 
