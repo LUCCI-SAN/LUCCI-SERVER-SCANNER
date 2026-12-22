@@ -61,7 +61,7 @@ public class UdpEndpointDiagnosticsTest {
             UdpEndpointDiagnostics.record("198.51.100." + ((i % 250) + 1), i + 1,
                     true, 32, "LOBBY", 1000L + i, 1_000_000_000L + i);
         }
-        assertEquals(UdpEndpointDiagnostics.MAX_ENDPOINTS, UdpEndpointDiagnostics.snapshot().optInt("trackedEndpointCount"));
+        assertEquals(UdpEndpointDiagnostics.MAX_ENDPOINTS, UdpEndpointDiagnostics.trackedEndpointCountForTest());
         assertTrue(UdpEndpointDiagnostics.untrackedDatagramsForTest() > 0);
     }
 }
