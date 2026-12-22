@@ -85,7 +85,7 @@ final class PreMatchUdpProbeTracker {
         int rxMaxBytes;
         final ArrayList<Long> txGapsMs = new ArrayList<>();
         final ArrayList<Long> rxGapsMs = new ArrayList<>();
-        final ArrayList<Long> exactPayloadReturnMs = new ArrayList<>();
+        final ArrayList<Long> payloadFingerprintReturnMs = new ArrayList<>();
         final Map<String, ArrayDeque<Pending>> pendingBySignature = new LinkedHashMap<>();
 
         EndpointStats(String ip, int port, long nowMs) {
@@ -173,7 +173,7 @@ final class PreMatchUdpProbeTracker {
                 addGap(stats.txGapsMs, stats.lastTxNs, nowNs);
                 stats.lastTxNs = nowNs;
                 stats.lastTxPhase = phase;
-                addPending(stats, signature(payload), nowNs);
+                addPending(stats, payloadFingerprint(payload), nowNs);
             } else {
                 if ("MATCH".equals(phase)) stats.matchRxPackets++;
                 else stats.lobbyRxPackets++;
@@ -196,7 +196,7 @@ final class PreMatchUdpProbeTracker {
                 addGap(stats.rxGapsMs, stats.lastRxNs, nowNs);
                 stats.lastRxNs = nowNs;
                 stats.lastRxPhase = phase;
-                matchIdenticalPayload(stats, signature(payload), nowNs);
+                matchPayloadFingerprint(stats, payloadFingerprint(payload), nowNs);
             }
             if (port == MATCH_PORT && "MATCH".equals(phase)
                     && MatchServerTracker.isMatchDomain(stats.domain)) {
@@ -213,7 +213,7 @@ final class PreMatchUdpProbeTracker {
         samples.add(millis);
     }
 
-    private static String signature(byte[] payload) {
+    private static String payloadFingerprint(byte[] payload) {
         CRC32 crc = new CRC32();
         crc.update(payload, 0, payload.length);
         return payload.length + ":" + Long.toHexString(crc.getValue());
@@ -263,7 +263,7 @@ final class PreMatchUdpProbeTracker {
         }
     }
 
-    private static void matchIdenticalPayload(EndpointStats stats, String signature, long nowNs) {
+    private static void matchPayloadFingerprint(EndpointStats stats, String signature, long nowNs) {
         prunePending(stats, nowNs);
         Queue<Pending> queue = stats.pendingBySignature.get(signature);
         if (queue == null || queue.isEmpty()) return;
@@ -272,10 +272,10 @@ final class PreMatchUdpProbeTracker {
         if (queue.isEmpty()) stats.pendingBySignature.remove(signature);
         long elapsedMs = (nowNs - pending.sentAtNs) / 1_000_000L;
         if (elapsedMs < 0L || elapsedMs > PENDING_TTL_NS / 1_000_000L) return;
-        if (stats.exactPayloadReturnMs.size() >= MAX_RTT_SAMPLES) {
-            stats.exactPayloadReturnMs.remove(0);
+        if (stats.payloadFingerprintReturnMs.size() >= MAX_RTT_SAMPLES) {
+            stats.payloadFingerprintReturnMs.remove(0);
         }
-        stats.exactPayloadReturnMs.add(elapsedMs);
+        stats.payloadFingerprintReturnMs.add(elapsedMs);
     }
 
     static void flush(Context context) {
@@ -313,7 +313,7 @@ final class PreMatchUdpProbeTracker {
             result.put("mode", "PASSIVE_CURRENT_SESSION_ALL_PHASES");
             result.put("phaseAccounting", "LOBBY_AND_MATCH_COUNTERS_PER_ENDPOINT");
             result.put("status", "NO_UDP_5111_OR_6001_OBSERVED");
-            result.put("note", "رصد سلبي لـ UDP/5111 وUDP/6001 فقط. لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم ليست Ping؛ وتطابق الحمولة التامة مجرد مرشح RTT غير مؤكد.");
+            result.put("note", "رصد سلبي لـ UDP/5111 وUDP/6001 فقط. لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم ليست Ping؛ وتطابق بصمة CRC32 مع طول الحزمة مجرد مرشح زمني، وليس تطابق حمولة مؤكداً أو RTT مثبتاً.");
             result.put("endpoints", new JSONArray());
         } catch (JSONException ignored) { }
         return result;
@@ -328,7 +328,7 @@ final class PreMatchUdpProbeTracker {
             result.put("status", ENDPOINTS.isEmpty()
                     ? "NO_UDP_5111_OR_6001_OBSERVED" : "UDP_5111_OR_6001_TRAFFIC_OBSERVED");
             result.put("ports", new JSONArray().put(TARGET_PORT).put(MATCH_PORT));
-            result.put("note", "رصد سلبي لـ UDP/5111 وUDP/6001 فقط. لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم تقيس الإيقاع فقط وليست Ping. تطابق الحمولة التامة مرشح RTT غير مؤكد، وليس قياساً مثبتاً لبروتوكول اللعبة.");
+            result.put("note", "رصد سلبي لـ UDP/5111 وUDP/6001 فقط. لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم تقيس الإيقاع فقط وليست Ping. تطابق بصمة CRC32 مع طول الحزمة مرشح زمني فقط، وقد يحدث تصادم؛ وليس RTT مثبتاً لبروتوكول اللعبة.");
             for (EndpointStats stats : ENDPOINTS.values()) {
                 JSONObject item = new JSONObject();
                 item.put("ip", stats.ip);
@@ -366,8 +366,8 @@ final class PreMatchUdpProbeTracker {
                 item.put("matchTxStallMaxMs", stats.txStallMaxMs);
                 item.put("matchTxStallWithRxActivityCount", stats.txStallWithRxActivityCount);
                 item.put("matchTxStallWithoutRxActivityCount", stats.txStallWithoutRxActivityCount);
-                item.put("identicalPayloadReturnSamples", stats.exactPayloadReturnMs.size());
-                addIntervalSummary(item, "identicalPayloadReturnMs", stats.exactPayloadReturnMs);
+                item.put("payloadFingerprintReturnSamples", stats.payloadFingerprintReturnMs.size());
+                addIntervalSummary(item, "payloadFingerprintReturnIntervalMs", stats.payloadFingerprintReturnMs);
                 item.put("interpretation", interpretation(stats));
                 if (stats.port == MATCH_PORT) {
                     item.put("passiveRtt", rttSnapshot(stats.passiveRttAnalyzer.snapshot()));
@@ -538,7 +538,7 @@ final class PreMatchUdpProbeTracker {
 
     private static String interpretation(EndpointStats stats) {
         if (stats.txPackets == 0 || stats.rxPackets == 0) return "ONE_WAY_OR_INSUFFICIENT_BIDIRECTIONAL_DATA";
-        if (!stats.exactPayloadReturnMs.isEmpty()) return "IDENTICAL_PAYLOAD_RETURN_CANDIDATES_ONLY_NOT_VALIDATED_RTT";
+        if (!stats.payloadFingerprintReturnMs.isEmpty()) return "CRC32_LENGTH_FINGERPRINT_RETURN_CANDIDATES_ONLY_NOT_VALIDATED_RTT";
         return "BIDIRECTIONAL_TRAFFIC_ONLY_PROTOCOL_CORRELATION_NOT_FOUND";
     }
 
