@@ -42,11 +42,11 @@ Android network-diagnostics prototype for One Piece Bounty Rush (OPBR).
 ## Current routing boundaries
 
 - **IPv4 only is routed through Hev in this milestone.** IPv6 is deliberately not added to the VPN route yet, so IPv6 traffic follows Android's normal network route instead of being silently blackholed.
-- The local SOCKS5 relay normally passes traffic through unchanged. Only after the user explicitly arms Fallback Test can it drop outbound UDP/6001 packets to the first matched candidate for 6 seconds; forwarding is then restored automatically. It does not decrypt game traffic or force the game to accept another server.
+- The local SOCKS5 relay passes forwarded traffic through unchanged in the comprehensive diagnostics build. The legacy UDP/6001 Fallback Test is disabled in code, removed from the dashboard and notification, and cannot drop packets.
 - The Shizuku integration remains optional permission/identity diagnostics only. Shizuku does not provide the VPN packet path.
 - DNS answers and observed IP:port destinations are not proof that an endpoint is a match server. They may belong to login, CDN, telemetry, matchmaking, or other game services.
 - TCP connect time and DNS response time are not OPBR match ping. Packet-spacing gaps are not RTT and are not used as RTT.
-- Continuous automatic filtering remains disabled. The optional Fallback Test is an explicit, one-shot fault-injection experiment and can interrupt or end the active match.
+- Automatic filtering and legacy packet-drop fault injection are disabled. The diagnostic capture does not delay or drop forwarded traffic.
 
 ## First device test
 
