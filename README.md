@@ -100,6 +100,7 @@ The Hev 2.21.0 AAR is downloaded during CI and verified against its pinned SHA-2
 
 - Replaces the partial text export with one structured JSON snapshot containing app/device metadata, available memory, battery and thermal readings, active network capabilities and link DNS, tunnel status and native counters, persisted tunnel counters, every SOCKS/TCP/UDP relay counter, match detection, passive UDP/6001 and UDP/5111 analysis, DNS associations, observed destinations, and timestamped relay events.
 - Adds a one-tap user marker for a noticeable gameplay lag event so the event can be compared with network timestamps.
+- Records a bounded device/network timeline every 10 seconds while the VPN service is active (memory availability, battery readings, thermal status, power-save state, active network validation/type, bandwidth estimates, signal-strength reading when exposed, interface and DNS servers).
 - The capture is read-only: it sends no probes, changes no routing, blocks/delays/drops no packets, and stores no payload or token values.
 - Fields unavailable to Android or the current engine are omitted or explicitly marked unavailable; signal strength and thermal values are observations, not server-quality measurements.
 - Export is JSON copied to the clipboard from Statistics. Paste the complete JSON into the diagnostic conversation.
