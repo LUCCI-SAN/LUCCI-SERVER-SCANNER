@@ -2,7 +2,7 @@ name: Android Build
 
 on:
   push:
-    branches: [ "main", "feat/match-stall-diagnostics" ]
+    branches: [ "main", "feat/match-stall-diagnostics", "feat/comprehensive-passive-diagnostics" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
             --output app/libs/hev-socks5-tunnel.aar
           echo "1bbdf035cf1185bcff63a3c8396b4949cff8cf385023d3f4d16dff786902ad34  app/libs/hev-socks5-tunnel.aar" | sha256sum --check
 
-      - name: Run passive RTT correlation unit tests
+      - name: Run diagnostic and passive correlation unit tests
         run: gradle --no-daemon :app:testDebugUnitTest --stacktrace
 
       - name: Assemble debug APK
