@@ -260,4 +260,8 @@ final class UdpEndpointDiagnostics {
     static synchronized long untrackedDatagramsForTest() {
         return untrackedDatagrams;
     }
+
+    static synchronized int trackedEndpointCountForTest() {
+        return ENDPOINTS.size();
+    }
 }
