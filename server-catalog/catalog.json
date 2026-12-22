@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "updatedAt": "2026-12-22T00:00:00Z",
+  "description": "Public, read-only OPBR match-server region catalogue. Hostname labels are hints until independently verified. Null coordinates are intentionally not rankable.",
+  "regions": [
+    {
+      "id": "oregon",
+      "name": "Oregon",
+      "country": "US",
+      "latitude": null,
+      "longitude": null,
+      "status": "unverified",
+      "confidence": "hostname-only",
+      "evidence": "The region token appears in an observed obr-oregon-act-03 hostname. This is not independent proof of physical hosting location."
+    }
+  ],
+  "servers": [
+    {
+      "hostname": "obr-oregon-act-03.bounty-rush.com",
+      "ipAddresses": [
+        "54.68.54.158"
+      ],
+      "regionId": "oregon",
+      "status": "candidate",
+      "confidence": "observed-dns-plus-match-traffic",
+      "evidence": "Observed as a current-session match candidate in the user's diagnostic report dated 2026-12-22. Physical location has not been independently verified."
+    }
+  ]
+}
