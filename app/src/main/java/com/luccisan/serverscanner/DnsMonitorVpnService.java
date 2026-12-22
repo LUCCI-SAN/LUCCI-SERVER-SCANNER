@@ -458,4 +458,5 @@ public class DnsMonitorVpnService extends VpnService {
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build();
-    }}
+    }
+}
