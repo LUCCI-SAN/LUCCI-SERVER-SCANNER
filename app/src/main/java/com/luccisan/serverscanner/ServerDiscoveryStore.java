@@ -43,6 +43,7 @@ public final class ServerDiscoveryStore {
                 try {
                     item.put("lastSeenEpochMs", now);
                     item.put("observations", item.optInt("observations", 0) + 1);
+                    item.put("evidence", "dns-pattern-only");
                 } catch (JSONException ignored) { }
                 found = true;
             }
@@ -58,6 +59,7 @@ public final class ServerDiscoveryStore {
                 item.put("lastSeenEpochMs", now);
                 item.put("observations", 1);
                 item.put("regionToken", regionToken(normalizedHost));
+                item.put("evidence", "dns-pattern-only");
                 item.put("uploaded", false);
                 updated.put(item);
             } catch (JSONException ignored) { }
