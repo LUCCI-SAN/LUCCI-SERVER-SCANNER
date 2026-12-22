@@ -253,10 +253,12 @@ public class MainActivity extends Activity {
             if (snapshot != null) {
                 catalogSnapshot = snapshot;
                 String sourceLabel = "online".equals(source) ? "متصل" : "نسخة محفوظة";
+                int discoveries = ServerDiscoveryStore.snapshot(MainActivity.this).length();
                 catalogStatus.setText("قاعدة السيرفرات: " + sourceLabel
                         + " • إصدار " + snapshot.revision
                         + " • " + snapshot.serverCount + " نطاقات"
-                        + " • " + snapshot.verifiedRegionCount + " مناطق موثقة");
+                        + " • " + snapshot.verifiedRegionCount + " مناطق موثقة"
+                        + " • " + discoveries + " اكتشافات محلية");
                 catalogStatus.setTextColor(snapshot.verifiedRegionCount > 0
                         ? 0xFF8FC6A0 : MUTED);
                 renderLocationStatus();
