@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
         window.setStatusBarColor(BG);
         window.setNavigationBarColor(BG);
         buildScreen();
+        restoreSavedLocation();
         refreshEngineStatus();
         refreshCatalog();
     }
@@ -57,7 +58,28 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        restoreSavedLocation();
         refreshEngineStatus();
+    }
+
+    private void restoreSavedLocation() {
+        android.content.SharedPreferences prefs =
+                getSharedPreferences("lucci_local_location", MODE_PRIVATE);
+        if (!prefs.contains("latitude") || !prefs.contains("longitude")) {
+            renderLocationStatus();
+            return;
+        }
+        long capturedAt = prefs.getLong("captured_at", 0L);
+        if (capturedAt <= 0L || System.currentTimeMillis() - capturedAt > 7L * 24L * 60L * 60L * 1000L) {
+            locationStatus.setText("موقع محفوظ قديم؛ جارٍ تحديثه عند تشغيل LUCCI.");
+            return;
+        }
+        Location saved = new Location("lucci-local-cache");
+        saved.setLatitude(prefs.getFloat("latitude", 0f));
+        saved.setLongitude(prefs.getFloat("longitude", 0f));
+        saved.setTime(capturedAt);
+        latestLocation = saved;
+        renderLocationStatus();
     }
 
     @Override
