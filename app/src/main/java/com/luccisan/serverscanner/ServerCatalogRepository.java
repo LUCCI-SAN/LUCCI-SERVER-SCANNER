@@ -34,7 +34,7 @@ public final class ServerCatalogRepository {
     private static final long MIN_SYNC_INTERVAL_MS = 6L * 60L * 60L * 1000L;
     private static final int MAX_CATALOG_BYTES = 512 * 1024;
     private static final String CATALOG_URL =
-            "https://raw.githubusercontent.com/LUCCI-SAN/LUCCI-SERVER-SCANNER/main/server-catalog/catalog.json";
+            "https://raw.githubusercontent.com/LUCCI-SAN/LUCCI-SERVER-SCANNER/feat/location-aware-server-catalog/server-catalog/catalog.json";
     private static final Pattern MATCH_HOST = Pattern.compile(
             "^obr-([a-z0-9][a-z0-9-]*)-act-[0-9]+\\.bounty-rush\\.com$",
             Pattern.CASE_INSENSITIVE);
