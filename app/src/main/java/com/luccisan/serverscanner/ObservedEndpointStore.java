@@ -15,7 +15,21 @@ public final class ObservedEndpointStore {
 
     public static synchronized void beginSession(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        prefs.edit().putString("active_session", UUID.randomUUID().toString()).apply();
+        JSONArray existing = getEndpoints(context);
+        JSONArray migrated = new JSONArray();
+        for (int i = 0; i < existing.length(); i++) {
+            JSONObject item = existing.optJSONObject(i);
+            if (item == null) continue;
+            // Remove legacy TCP/443 probe labels from reports created by older builds.
+            item.remove("tcpTested");
+            item.remove("tcpReachable");
+            item.remove("tcpMillis");
+            item.remove("quality");
+            item.remove("testedAt");
+            migrated.put(item);
+        }
+        prefs.edit().putString(KEY_ENDPOINTS, migrated.toString())
+                .putString("active_session", UUID.randomUUID().toString()).apply();
     }
 
     public static synchronized void record(Context context, String domain, String ip) {
@@ -78,38 +92,27 @@ public final class ObservedEndpointStore {
                 .putLong("last_observed", now).apply();
     }
 
-    public static synchronized void recordProbe(Context context, String ip,
-                                                  boolean reachable, long tcpMillis) {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        JSONArray old = getEndpoints(context);
-        JSONArray next = new JSONArray();
-        String quality = !reachable ? "تعذر TCP/443"
-                : tcpMillis <= 80 ? "سريع"
-                : tcpMillis <= 150 ? "جيد"
-                : tcpMillis <= 250 ? "متوسط" : "بطيء";
-        for (int i = 0; i < old.length(); i++) {
-            JSONObject item = old.optJSONObject(i);
-            if (item == null) continue;
-            if (ip.equals(item.optString("ip", ""))) {
-                try {
-                    item.put("tcpTested", true);
-                    item.put("tcpReachable", reachable);
-                    item.put("tcpMillis", reachable ? tcpMillis : -1);
-                    item.put("quality", quality);
-                    item.put("testedAt", System.currentTimeMillis());
-                } catch (JSONException ignored) {}
-            }
-            next.put(item);
-        }
-        prefs.edit().putString(KEY_ENDPOINTS, next.toString()).apply();
-    }
-
     public static JSONArray getEndpoints(Context context) {
         String raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY_ENDPOINTS, "[]");
         try { return new JSONArray(raw); }
         catch (JSONException error) { return new JSONArray(); }
     }
+
+    public static JSONArray getCurrentSessionEndpoints(Context context) {
+        JSONArray current = new JSONArray();
+        if (context == null) return current;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String session = prefs.getString("active_session", "unknown");
+        JSONArray all = getEndpoints(context);
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject item = all.optJSONObject(i);
+            if (item == null || !session.equals(item.optString("lastSession", ""))) continue;
+            current.put(item);
+        }
+        return current;
+    }
+
 
     public static boolean isRunning(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
