@@ -147,6 +147,8 @@ public final class FullDiagnosticReport {
         coverage.put("udpPayloadContentsStored", false);
         coverage.put("dnsMappingUsedForMatchDetectionIsCurrentSessionOnly", true);
         coverage.put("activeTcp443EndpointChecksEnabled", false);
+        coverage.put("legacyUdp6001DropTestEnabled", false);
+        coverage.put("forwardedUdpPacketModificationEnabled", false);
         coverage.put("ipv4TunnelOnly", true);
         coverage.put("udpGapSamplesAreRtt", false);
         coverage.put("bidirectionalUdpAloneProvesMatchServer", false);
@@ -159,6 +161,8 @@ public final class FullDiagnosticReport {
         limits.put("activeProbesSent", false);
         limits.put("activeTcpConnectChecksEnabled", false);
         limits.put("automaticBlockingEnabled", false);
+        limits.put("legacyFaultInjectionEnabled", false);
+        limits.put("forwardedUdpPacketModificationEnabled", false);
         limits.put("packetDelayOrDropByDiagnosticCapture", false);
         limits.put("ipv4TunnelOnly", true);
         limits.put("matchPhaseIsNetworkHeuristic", true);
