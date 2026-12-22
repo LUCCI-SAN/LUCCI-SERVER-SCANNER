@@ -79,7 +79,7 @@ final class PassiveUdpRttAnalyzer {
                 strong.offsetAmbiguousPackets, weak.offsetAmbiguousPackets,
                 strong.expiredRequestPackets, weak.expiredRequestPackets,
                 strong.pendingTokens.size(), weak.pendingTokens.size(),
-                strong.positionSamples, weak.positionSamples,
+                strong.positionSamples(), weak.positionSamples(),
                 strong.dominantTxOffset(), strong.dominantRxOffset(),
                 strong.dominantPairCount(), strong.dominantPairRatio(),
                 weak.dominantTxOffset(), weak.dominantRxOffset(),
