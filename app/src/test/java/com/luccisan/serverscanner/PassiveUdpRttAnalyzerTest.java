@@ -172,10 +172,61 @@ public class PassiveUdpRttAnalyzerTest {
         assertEquals(49, result.weak32MatchSamples);
     }
 
+    @Test
+    public void variableRequestAndResponseLengthsCanStillProduceOnlyAnUnvalidatedPattern() {
+        PassiveUdpRttAnalyzer analyzer = new PassiveUdpRttAnalyzer();
+        for (int i = 0; i < 60; i++) {
+            long token = 0x5A41C2D300000000L + i * 65537L;
+            long sentAt = START_NS + i * 100_000_000L;
+            byte[] request = payloadAtLength(token, 4, 40 + (i % 4), i, false);
+            byte[] response = payloadAtLength(token, 12, 52 + (i % 3), i, true);
+            analyzer.onOutbound(request, sentAt);
+            analyzer.onInbound(response, sentAt + 61_000_000L);
+        }
+
+        PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
+        assertEquals("CORRELATION_PATTERN_FOUND_NOT_PROTOCOL_VALIDATED", result.verdict);
+        assertTrue(result.strong64MatchSamples >= 20);
+        assertEquals(4, result.strong64DominantTxOffset);
+        assertEquals(12, result.strong64DominantRxOffset);
+        // A stable byte pattern across synthetic frames is not protocol semantics.
+    }
+
+    @Test
+    public void independentRandomFramesDoNotCreateAStableCorrelationPattern() {
+        PassiveUdpRttAnalyzer analyzer = new PassiveUdpRttAnalyzer();
+        Random outboundRandom = new Random(0x13579BDFL);
+        Random inboundRandom = new Random(0x2468ACE0L);
+        for (int i = 0; i < 120; i++) {
+            byte[] outbound = new byte[96];
+            byte[] inbound = new byte[104];
+            outboundRandom.nextBytes(outbound);
+            inboundRandom.nextBytes(inbound);
+            long sentAt = START_NS + i * 100_000_000L;
+            analyzer.onOutbound(outbound, sentAt);
+            analyzer.onInbound(inbound, sentAt + 40_000_000L);
+        }
+
+        PassiveUdpRttAnalyzer.Snapshot result = analyzer.snapshot();
+        assertEquals("NO_STABLE_CORRELATION_PATTERN", result.verdict);
+        assertEquals(0, result.strong64MatchSamples);
+        assertEquals(0, result.weak32MatchSamples);
+    }
+
     private static byte[] payloadAt(long token, int offset, int index, boolean response) {
         byte[] data = new byte[48];
         for (int i = 0; i < data.length; i++) {
             data[i] = (byte) (0x31 + index * 11 + i * 7 + (response ? 0x43 : 0x17));
+        }
+        ByteBuffer.wrap(data, offset, Long.BYTES).putLong(token);
+        return data;
+    }
+
+    private static byte[] payloadAtLength(long token, int offset, int length,
+                                           int index, boolean response) {
+        byte[] data = new byte[length];
+        for (int i = 0; i < data.length; i++) {
+            data[i] = (byte) (0x21 + index * 13 + i * 9 + (response ? 0x37 : 0x11));
         }
         ByteBuffer.wrap(data, offset, Long.BYTES).putLong(token);
         return data;
