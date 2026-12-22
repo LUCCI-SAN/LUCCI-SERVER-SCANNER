@@ -94,3 +94,12 @@ The Hev 2.21.0 AAR is downloaded during CI and verified against its pinned SHA-2
 - Reports `CORRELATION_PATTERN_FOUND_NOT_PROTOCOL_VALIDATED`, `NO_STABLE_CORRELATION_PATTERN`, or `INSUFFICIENT_DATA`; none means that RTT is approved for server-quality decisions.
 - Adds tests for fixed but different TX/RX offsets, changing field positions, repeated static fields, ambiguous replies, stale requests, and sample thresholds.
 - Remains entirely passive: no probes, no packet blocking/delay, and no payload persistence.
+
+
+## Version 0.9.2 — unified full diagnostic capture
+
+- Replaces the partial text export with one structured JSON snapshot containing app/device metadata, available memory, battery and thermal readings, active network capabilities and link DNS, tunnel status and native counters, persisted tunnel counters, every SOCKS/TCP/UDP relay counter, match detection, passive UDP/6001 and UDP/5111 analysis, DNS associations, observed destinations, and timestamped relay events.
+- Adds a one-tap user marker for a noticeable gameplay lag event so the event can be compared with network timestamps.
+- The capture is read-only: it sends no probes, changes no routing, blocks/delays/drops no packets, and stores no payload or token values.
+- Fields unavailable to Android or the current engine are omitted or explicitly marked unavailable; signal strength and thermal values are observations, not server-quality measurements.
+- Export is JSON copied to the clipboard from Statistics. Paste the complete JSON into the diagnostic conversation.
