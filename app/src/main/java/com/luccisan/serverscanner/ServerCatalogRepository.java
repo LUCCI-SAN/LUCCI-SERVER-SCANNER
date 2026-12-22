@@ -100,7 +100,8 @@ public final class ServerCatalogRepository {
                 JSONObject region = regions.optJSONObject(i);
                 if (region == null
                         || !"verified".equalsIgnoreCase(region.optString("status", ""))
-                        || !hasCoordinates(region)) continue;
+                        || !hasCoordinates(region)
+                        || !hasAvailableServer(region.optString("id", ""))) continue;
                 double lat = region.optDouble("latitude", Double.NaN);
                 double lon = region.optDouble("longitude", Double.NaN);
                 if (!Double.isFinite(lat) || !Double.isFinite(lon)) continue;
@@ -195,9 +196,26 @@ public final class ServerCatalogRepository {
         }
     }
 
+    private boolean hasAvailableServer(String regionId) {
+        JSONArray servers = json.optJSONArray("servers");
+        if (servers == null || regionId.isEmpty()) return false;
+        for (int i = 0; i < servers.length(); i++) {
+            JSONObject server = servers.optJSONObject(i);
+            if (server == null || !regionId.equalsIgnoreCase(server.optString("regionId", ""))) continue;
+            String status = server.optString("status", "candidate");
+            if (!"retired".equalsIgnoreCase(status) && !"disabled".equalsIgnoreCase(status)) return true;
+        }
+        return false;
+    }
+
     private static boolean hasCoordinates(JSONObject region) {
-        return !region.isNull("latitude") && !region.isNull("longitude")
-                && region.has("latitude") && region.has("longitude");
+        if (!region.has("latitude") || !region.has("longitude")
+                || region.isNull("latitude") || region.isNull("longitude")) return false;
+        double latitude = region.optDouble("latitude", Double.NaN);
+        double longitude = region.optDouble("longitude", Double.NaN);
+        return Double.isFinite(latitude) && Double.isFinite(longitude)
+                && latitude >= -90.0 && latitude <= 90.0
+                && longitude >= -180.0 && longitude <= 180.0;
     }
 
     private static String regionToken(String hostname) {
