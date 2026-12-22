@@ -33,7 +33,6 @@ import org.json.JSONObject;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import rikka.shizuku.Shizuku;
@@ -562,35 +561,12 @@ public class MainActivity extends Activity {
             }
         }
 
-        Button fallbackButton;
-        if ("ARMED".equals(detectedTest) || "BLOCKING".equals(detectedTest)
-                || "OBSERVING".equals(detectedTest)) {
-            fallbackButton = button("إلغاء اختبار الانتقال", false);
-            fallbackButton.setOnClickListener(v -> {
-                MatchServerTracker.cancelFallbackTest(this, "إلغاء من واجهة التطبيق");
-                refreshDiscoveryCard();
-            });
-        } else {
-            fallbackButton = button("تجهيز اختبار الانتقال للمباراة القادمة", false);
-            boolean canArm = !"MATCH_ACTIVE".equals(detectedState)
-                    && !"MATCH_PENDING".equals(detectedState);
-            fallbackButton.setEnabled(canArm && ObservedEndpointStore.isRunning(this));
-            fallbackButton.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                    .setTitle("اختبار انتقال الخادم")
-                    .setMessage("بعد تأكيد المباراة، سيُسقط التطبيق حزم UDP/6001 المتجهة إلى أول خادم مباراة مرشح لمدة 6 ثوانٍ فقط، ثم يعيد تمريرها تلقائياً. قد يؤدي ذلك إلى انقطاع المباراة أو خسارتها. سيبحث التطبيق عن تدفق ثنائي الاتجاه إلى خادم بديل، لكن ذلك لا يضمن أن اللعب استمر بنجاح. فعّل الاختبار فقط عندما تقبل هذه المخاطرة.")
-                    .setNegativeButton("إلغاء", null)
-                    .setPositiveButton("تفعيل للاختبار القادم", (dialog, which) -> {
-                        boolean armed = MatchServerTracker.armFallbackTest(this);
-                        android.widget.Toast.makeText(this,
-                                armed ? "تم تجهيز الاختبار. سيبدأ بعد اكتشاف المباراة تلقائياً."
-                                        : "شغّل المحرك وانتظر العودة إلى الواجهة قبل تجهيز الاختبار.",
-                                android.widget.Toast.LENGTH_LONG).show();
-                        refreshDiscoveryCard();
-                    }).show());
-        }
-        LinearLayout.LayoutParams fallbackParams = lp(-1, 46);
-        fallbackParams.topMargin = dp(10);
-        discoveryRows.addView(fallbackButton, fallbackParams);
+        TextView noDropNotice = txt(
+                "اختبار إسقاط UDP/6001 معطل في هذا الإصدار. جميع حزم اللعبة تمر دون حجب أو تأخير.",
+                11, 0xFF8FC6A0, false);
+        LinearLayout.LayoutParams noDropParams = lp(-1, -2);
+        noDropParams.topMargin = dp(10);
+        discoveryRows.addView(noDropNotice, noDropParams);
 
         Button refreshMatchButton = button("تحديث حالة الاكتشاف", true);
         LinearLayout.LayoutParams refreshMatchParams = lp(-1, 42);
@@ -717,6 +693,67 @@ public class MainActivity extends Activity {
             }
         }
 
+        JSONObject udpDiagnosticSnapshot = UdpEndpointDiagnostics.snapshot();
+        JSONArray udpDiagnosticEndpoints = udpDiagnosticSnapshot.optJSONArray("endpoints");
+        TextView allUdpTitle = txt("تحليل جميع وجهات UDP", 13, SILVER, true);
+        LinearLayout.LayoutParams allUdpTitleParams = lp(-1, -2);
+        allUdpTitleParams.topMargin = dp(12);
+        discoveryRows.addView(allUdpTitle, allUdpTitleParams);
+        TextView udpCoverage = txt("المسجلة: " + udpDiagnosticSnapshot.optInt("trackedEndpointCount", 0)
+                + "  •  غير المسجلة بسبب حد الذاكرة: "
+                + udpDiagnosticSnapshot.optLong("untrackedDatagramsAfterEndpointLimit", 0L),
+                10, MUTED, false);
+        LinearLayout.LayoutParams udpCoverageParams = lp(-1, -2);
+        udpCoverageParams.topMargin = dp(4);
+        discoveryRows.addView(udpCoverage, udpCoverageParams);
+        if (udpDiagnosticEndpoints == null || udpDiagnosticEndpoints.length() == 0) {
+            TextView noUdp = txt("لم تُلتقط حزم UDP بعد.", 10, MUTED, false);
+            LinearLayout.LayoutParams noUdpParams = lp(-1, -2);
+            noUdpParams.topMargin = dp(5);
+            discoveryRows.addView(noUdp, noUdpParams);
+        } else {
+            int udpShown = Math.min(8, udpDiagnosticEndpoints.length());
+            for (int i = 0; i < udpShown; i++) {
+                JSONObject endpointInfo = udpDiagnosticEndpoints.optJSONObject(i);
+                if (endpointInfo == null) continue;
+                String host = endpointInfo.optString("ip", "—");
+                String domain = endpointInfo.optString("domainCurrentSession", "");
+                String role = endpointInfo.optString("roleAssessment", "UNCLASSIFIED_UDP_ENDPOINT");
+                String heading = host + ":" + endpointInfo.optInt("port", 0);
+                TextView udpEndpointTitle = txt(heading, 11, SILVER, true);
+                udpEndpointTitle.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                LinearLayout.LayoutParams udpEndpointTitleParams = lp(-1, -2);
+                udpEndpointTitleParams.topMargin = dp(7);
+                discoveryRows.addView(udpEndpointTitle, udpEndpointTitleParams);
+                String counts = "TX " + endpointInfo.optLong("txPackets", 0L)
+                        + " / RX " + endpointInfo.optLong("rxPackets", 0L)
+                        + "  •  MATCH TX/RX "
+                        + endpointInfo.optLong("matchTxPackets", 0L) + "/"
+                        + endpointInfo.optLong("matchRxPackets", 0L);
+                TextView udpCounts = txt(counts, 10, MUTED, false);
+                discoveryRows.addView(udpCounts);
+                String sizes = "أحجام TX: " + endpointInfo.optInt("txMinPayloadBytes", 0)
+                        + "–" + endpointInfo.optInt("txMaxPayloadBytes", 0)
+                        + " bytes  •  RX: " + endpointInfo.optInt("rxMinPayloadBytes", 0)
+                        + "–" + endpointInfo.optInt("rxMaxPayloadBytes", 0) + " bytes";
+                TextView udpSizes = txt(sizes, 10, MUTED, false);
+                discoveryRows.addView(udpSizes);
+                JSONObject rxTiming = endpointInfo.optJSONObject("rxInterArrival");
+                long rxP95 = rxTiming == null ? 0L : rxTiming.optLong("recentP95Ms", 0L);
+                long rxMax = rxTiming == null ? 0L : rxTiming.optLong("maxObservedMs", 0L);
+                TextView udpGaps = txt("فواصل الاستقبال p95: " + rxP95
+                        + " ms  •  أكبر فجوة: " + rxMax + " ms (ليست RTT أو فقد حزم)",
+                        10, 0xFF8FB7FF, false);
+                discoveryRows.addView(udpGaps);
+                String mapping = domain.isEmpty() ? "لا يوجد ربط DNS حالي"
+                        : domain + "  •  " + role;
+                TextView udpMapping = txt(mapping, 10, BLUE, false);
+                LinearLayout.LayoutParams mappingParams = lp(-1, -2);
+                mappingParams.topMargin = dp(2);
+                discoveryRows.addView(udpMapping, mappingParams);
+            }
+        }
+
         View divider = new View(this);
         divider.setBackgroundColor(LINE);
         LinearLayout.LayoutParams dividerParams = lp(-1, 1);
@@ -737,11 +774,8 @@ public class MainActivity extends Activity {
             JSONObject candidate = dnsEntries.optJSONObject(i);
             if (candidate != null) ranked.add(candidate);
         }
-        Collections.sort(ranked, Comparator.comparingLong(item -> {
-            if (!item.optBoolean("tcpTested", false)) return Long.MAX_VALUE;
-            if (!item.optBoolean("tcpReachable", false)) return Long.MAX_VALUE - 1;
-            return item.optLong("tcpMillis", Long.MAX_VALUE - 2);
-        }));
+        Collections.sort(ranked, (a, b) ->
+                Long.compare(b.optLong("lastSeen", 0L), a.optLong("lastSeen", 0L)));
         int shown = Math.min(ranked.size(), 10);
         for (int i = 0; i < shown; i++) {
             JSONObject item = ranked.get(i);
@@ -758,17 +792,10 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams historyParams = lp(-1, -2);
             historyParams.topMargin = dp(2);
             row.addView(history, historyParams);
-            if (item.optBoolean("tcpTested", false)) {
-                String timing = item.optBoolean("tcpReachable", false)
-                        ? "  •  TCP/443: " + item.optLong("tcpMillis", -1) + " ms"
-                        : "  •  TCP/443 غير متاح";
-                TextView q = txt("اختبار تشخيصي:" + timing, 10,
-                        item.optBoolean("tcpReachable", false) ? 0xFF8FB7FF : 0xFFE8B66A, false);
-                LinearLayout.LayoutParams qp = lp(-1, -2); qp.topMargin = dp(3); row.addView(q, qp);
-            } else {
-                TextView pending = txt("اختبار TCP/443 قيد الانتظار…", 10, MUTED, false);
-                LinearLayout.LayoutParams pp = lp(-1, -2); pp.topMargin = dp(3); row.addView(pending, pp);
-            }
+            TextView dnsNote = txt("سجل DNS تاريخي/حالي فقط؛ لا يمثل Ping ولا يُستخدم لترتيب جودة الخوادم.", 10, MUTED, false);
+            LinearLayout.LayoutParams dnsNoteParams = lp(-1, -2);
+            dnsNoteParams.topMargin = dp(3);
+            row.addView(dnsNote, dnsNoteParams);
             LinearLayout.LayoutParams p = lp(-1, -2); p.topMargin = dp(8); discoveryRows.addView(row, p);
             if (i < shown - 1) {
                 View line = new View(this); line.setBackgroundColor(LINE);
