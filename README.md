@@ -45,14 +45,15 @@ GitHub Actions workflow: `.github/workflows/android.yml`
 
 The Hev 2.21.0 AAR is downloaded during CI and verified against its pinned SHA-256 before Gradle builds the APK. The library requires Android API 29 or newer, which is reflected in this app's `minSdk`.
 
-## Current RTT feasibility check and remaining limits
+## Current RTT-correlation check and remaining limits
 
 - The passive UDP/6001 analyzer runs only in MATCH phase and only for an endpoint mapped in the current session to an `obr-{name}-act-{num}.bounty-rush.com` DNS name.
-- The strong detector looks for unique 8-byte tokens in the first 256 payload bytes. A secondary, weaker detector checks 4-byte aligned tokens in the first 64 bytes and requires at least 50 independent matches.
-- A per-endpoint result is `MEASUREMENT_FEASIBLE` only after at least 20 unambiguous 64-bit matches or 50 unambiguous aligned 32-bit matches. It is `MEASUREMENT_NOT_FEASIBLE` only after at least 50 outbound and 50 inbound match packets have been analyzed; otherwise it remains `INSUFFICIENT_DATA`.
-- A positive result is a strong passive correlation candidate, not a formal reverse-engineering proof of OPBR protocol semantics. The reported round-trip time includes local relay overhead and must be validated against repeated device reports before it is used for any server-selection decision.
-- A negative result excludes only these passive token-echo patterns. It does not prove that encrypted payloads or other protocol formats cannot expose a usable correlation field.
-- The analyzer stores no payload bytes, sends no probes, and does not block or delay traffic. TCP timings and packet gaps are explicitly excluded from the RTT verdict.
+- The strong detector scans 8-byte candidates in the first 256 payload bytes. The weaker fallback scans 4-byte aligned candidates in the first 64 bytes.
+- A token match is counted only when one inbound packet maps to one outstanding outbound packet and exactly one token position can be identified for that pair.
+- The report records the outbound and inbound byte offsets. A correlation pattern is surfaced only when one exact offset pair accounts for at least 80% of the unambiguous position matches and reaches the 20-sample 64-bit or 50-sample 32-bit threshold.
+- A stable offset pair is still only a protocol-correlation candidate. It does **not** prove that the field is a request/response identifier or that the derived delay is valid server RTT. Reports explicitly keep `protocolSemanticsValidated=false` and `rttApprovedForServerQualityDecisions=false`.
+- Until protocol semantics are independently confirmed and the candidate delay is compared against repeated real-match outcomes, do not use these values to rank, block, or select servers.
+- The analyzer stores no payload bytes or token values, sends no probes, and does not block or delay traffic. TCP timings and packet gaps are excluded from RTT calculations.
 
 ## Not yet implemented
 
@@ -86,10 +87,10 @@ The Hev 2.21.0 AAR is downloaded during CI and verified against its pinned SHA-2
 - Does not save packet payloads, generate active probes, or block/alter any UDP/5111 or UDP/6001 traffic. The 5111 protocol role and its relationship to actual match quality remain unverified until device reports are compared with the selected match endpoint.
 
 
-## Version 0.9.0 — passive match RTT feasibility test
+## Version 0.9.1 — verify stable token positions
 
-- Adds per-match-endpoint passive correlation checks using unique 64-bit token echoes and a higher-threshold aligned 32-bit fallback scan.
-- Accepts only one-to-one request/response matches; repeated outbound tokens, responses matching multiple outstanding requests, expired requests, and low sample counts are excluded.
-- Reports an explicit `MEASUREMENT_FEASIBLE`, `MEASUREMENT_NOT_FEASIBLE`, or `INSUFFICIENT_DATA` verdict, with per-endpoint counts and latency percentiles.
-- Adds deterministic unit tests for valid 64-bit/32-bit echoes, repeated constants, ambiguous replies, stale requests, insufficient samples, and unrelated traffic.
-- The test is passive: it sends no probes, blocks/delays no packets, stores no payload contents, and never treats TCP timing or packet spacing as RTT.
+- Records the TX and RX byte offset for every unambiguous token correlation and exports the offset-pair histogram without exposing token values or payload data.
+- Requires one dominant offset pair to account for at least 80% of position-confirmed samples before reporting a correlation pattern.
+- Reports `CORRELATION_PATTERN_FOUND_NOT_PROTOCOL_VALIDATED`, `NO_STABLE_CORRELATION_PATTERN`, or `INSUFFICIENT_DATA`; none means that RTT is approved for server-quality decisions.
+- Adds tests for fixed but different TX/RX offsets, changing field positions, repeated static fields, ambiguous replies, stale requests, and sample thresholds.
+- Remains entirely passive: no probes, no packet blocking/delay, and no payload persistence.
