@@ -401,7 +401,7 @@ final class PreMatchUdpProbeTracker {
                 mappedCandidates++;
 
                 PassiveUdpRttAnalyzer.Snapshot sample = stats.passiveRttAnalyzer.snapshot();
-                if ("MEASUREMENT_FEASIBLE".equals(sample.verdict)) anyFeasible = true;
+                if ("CORRELATION_PATTERN_FOUND_NOT_PROTOCOL_VALIDATED".equals(sample.verdict)) anyFeasible = true;
                 if (!sample.enoughPackets) allMappedCandidatesEnoughData = false;
 
                 JSONObject endpoint = new JSONObject();
@@ -422,6 +422,20 @@ final class PreMatchUdpProbeTracker {
                 endpoint.put("weak32BitExpiredRequests", sample.weak32ExpiredRequests);
                 endpoint.put("strong64BitPendingTokens", sample.strong64PendingTokens);
                 endpoint.put("weak32BitPendingTokens", sample.weak32PendingTokens);
+                endpoint.put("strong64BitOffsetAmbiguousPackets", sample.strong64OffsetAmbiguousPackets);
+                endpoint.put("weak32BitOffsetAmbiguousPackets", sample.weak32OffsetAmbiguousPackets);
+                endpoint.put("strong64BitPositionSamples", sample.strong64PositionSamples);
+                endpoint.put("weak32BitPositionSamples", sample.weak32PositionSamples);
+                endpoint.put("strong64BitDominantTxOffset", sample.strong64DominantTxOffset);
+                endpoint.put("strong64BitDominantRxOffset", sample.strong64DominantRxOffset);
+                endpoint.put("strong64BitDominantPairSamples", sample.strong64DominantPairSamples);
+                endpoint.put("strong64BitDominantPairRatio", sample.strong64DominantPairRatio);
+                endpoint.put("weak32BitDominantTxOffset", sample.weak32DominantTxOffset);
+                endpoint.put("weak32BitDominantRxOffset", sample.weak32DominantRxOffset);
+                endpoint.put("weak32BitDominantPairSamples", sample.weak32DominantPairSamples);
+                endpoint.put("weak32BitDominantPairRatio", sample.weak32DominantPairRatio);
+                endpoint.put("strong64BitOffsetPairs", offsetPairArray(sample.strong64OffsetPairs));
+                endpoint.put("weak32BitOffsetPairs", offsetPairArray(sample.weak32OffsetPairs));
                 endpoint.put("selectedRttMinMs", sample.selectedMinRttMs);
                 endpoint.put("selectedRttMedianMs", sample.selectedMedianRttMs);
                 endpoint.put("selectedRttP95Ms", sample.selectedP95RttMs);
@@ -432,8 +446,8 @@ final class PreMatchUdpProbeTracker {
             String status;
             String reason;
             if (anyFeasible) {
-                status = "MEASUREMENT_FEASIBLE";
-                reason = "وجد التطبيق مرشحاً واحداً على الأقل يحقق عتبة مطابقة الطلب/الرد الفريدة.";
+                status = "CORRELATION_PATTERN_FOUND_NOT_PROTOCOL_VALIDATED";
+                reason = "ظهر زوج مواضع متكرر وفريد في TX/RX؛ لا يثبت ذلك وحده أن الحقل معرف طلب/رد حقيقي أو أن RTT يقيس استجابة الخادم دون عبء الوسيط.";
             } else if (mappedCandidates > 0 && allMappedCandidatesEnoughData) {
                 status = "MEASUREMENT_NOT_FEASIBLE";
                 reason = "اكتملت عينة الحركة على خادم مباراة مرتبط بـ DNS الحالي، لكن لا توجد مطابقة موثوقة بالعدد المطلوب.";
@@ -446,7 +460,10 @@ final class PreMatchUdpProbeTracker {
 
             summary.put("status", status);
             summary.put("reason", reason);
-            summary.put("method", "PASSIVE_UNIQUE_TOKEN_ECHO_CORRELATION");
+            summary.put("method", "PASSIVE_UNIQUE_TOKEN_OFFSET_PAIR_CORRELATION");
+            summary.put("protocolSemanticsValidated", false);
+            summary.put("rttApprovedForServerQualityDecisions", false);
+            summary.put("minimumDominantOffsetPairRatio", PassiveUdpRttAnalyzer.MIN_DOMINANT_OFFSET_RATIO);
             summary.put("observedUdp6001Endpoints", observedUdp6001);
             summary.put("dnsMappedMatchEndpoints", mappedCandidates);
             summary.put("minimumPacketsPerDirection", PassiveUdpRttAnalyzer.MIN_PACKETS_PER_DIRECTION);
@@ -463,7 +480,7 @@ final class PreMatchUdpProbeTracker {
             summary.put("tcpConnectTimingUsedAsRtt", false);
             summary.put("packetSpacingUsedAsRtt", false);
             summary.put("endpoints", candidates);
-            summary.put("limitations", "الفحص يلتقط فقط معرفات 64-bit ضمن أول 256 بايت، أو معرفات 32-bit مصطفّة كل 4 بايت ضمن أول 64 بايت. النتيجة الإيجابية مرشح ارتباط قوي وليست توثيقاً لمعنى بروتوكول اللعبة، وزمن RTT المقاس يشمل عبء الوسيط المحلي. النتيجة السلبية تستبعد هذين النمطين السلبيين فقط ولا تثبت استحالة كل بروتوكول مشفر أو تنسيق آخر.");
+            summary.put("limitations", "يسجل الفحص موضع حقل 64-bit ضمن أول 256 بايت، أو 32-bit مصطفّاً كل 4 بايت ضمن أول 64 بايت، ويشترط تكرار زوج مواضع TX/RX بنسبة 80% على الأقل. هذا يثبت نمط ارتباط مرشحاً فقط؛ لا يثبت معنى الحقل كبروتوكول طلب/رد ولا يجعل RTT صالحاً بعد لاتخاذ قرارات جودة الخادم. زمن العينة يتضمن عبء الوسيط المحلي. لا تُحفظ قيم الحقول أو الحمولة ولا تُرسل probes أو تُحجب الحزم.");
         } catch (JSONException ignored) { }
         return summary;
     }
@@ -484,12 +501,39 @@ final class PreMatchUdpProbeTracker {
             item.put("weak32BitAmbiguousInboundPackets", sample.weak32AmbiguousInboundPackets);
             item.put("strong64BitExpiredRequests", sample.strong64ExpiredRequests);
             item.put("weak32BitExpiredRequests", sample.weak32ExpiredRequests);
+            item.put("strong64BitOffsetAmbiguousPackets", sample.strong64OffsetAmbiguousPackets);
+            item.put("weak32BitOffsetAmbiguousPackets", sample.weak32OffsetAmbiguousPackets);
+            item.put("strong64BitPositionSamples", sample.strong64PositionSamples);
+            item.put("weak32BitPositionSamples", sample.weak32PositionSamples);
+            item.put("strong64BitDominantTxOffset", sample.strong64DominantTxOffset);
+            item.put("strong64BitDominantRxOffset", sample.strong64DominantRxOffset);
+            item.put("strong64BitDominantPairSamples", sample.strong64DominantPairSamples);
+            item.put("strong64BitDominantPairRatio", sample.strong64DominantPairRatio);
+            item.put("weak32BitDominantTxOffset", sample.weak32DominantTxOffset);
+            item.put("weak32BitDominantRxOffset", sample.weak32DominantRxOffset);
+            item.put("weak32BitDominantPairSamples", sample.weak32DominantPairSamples);
+            item.put("weak32BitDominantPairRatio", sample.weak32DominantPairRatio);
+            item.put("strong64BitOffsetPairs", offsetPairArray(sample.strong64OffsetPairs));
+            item.put("weak32BitOffsetPairs", offsetPairArray(sample.weak32OffsetPairs));
             item.put("selectedRttMinMs", sample.selectedMinRttMs);
             item.put("selectedRttMedianMs", sample.selectedMedianRttMs);
             item.put("selectedRttP95Ms", sample.selectedP95RttMs);
             item.put("selectedRttMaxMs", sample.selectedMaxRttMs);
         } catch (JSONException ignored) { }
         return item;
+    }
+
+    private static JSONArray offsetPairArray(Map<String, Integer> counts) throws JSONException {
+        JSONArray result = new JSONArray();
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+            int split = entry.getKey().indexOf(':');
+            JSONObject pair = new JSONObject();
+            pair.put("txOffset", Integer.parseInt(entry.getKey().substring(0, split)));
+            pair.put("rxOffset", Integer.parseInt(entry.getKey().substring(split + 1)));
+            pair.put("samples", entry.getValue());
+            result.put(pair);
+        }
+        return result;
     }
 
     private static String interpretation(EndpointStats stats) {
