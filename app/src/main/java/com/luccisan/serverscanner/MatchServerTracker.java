@@ -222,20 +222,9 @@ public final class MatchServerTracker {
     }
 
     /** Called immediately before sending a game-originated UDP datagram upstream. */
+    /** Passive diagnostics build: never drops or delays any forwarded packet. */
     public static boolean shouldDropUdp(String address, int port) {
-        if (port != 6001 || address == null) return false;
-        long now = System.currentTimeMillis();
-        if (!"BLOCKING".equals(testState) || now >= blockUntil
-                || !address.trim().equals(testIp)) return false;
-        int count = DROPPED_PACKETS.incrementAndGet();
-        if (count == 1 || count % 100 == 0) {
-            Context context = appContext;
-            if (context != null) {
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                        .putInt("dropped_packets", count).apply();
-            }
-        }
-        return true;
+        return false;
     }
 
     public static void tick(Context context) {
@@ -289,28 +278,12 @@ public final class MatchServerTracker {
         }
     }
 
+    /** Legacy fault-injection was disabled for the comprehensive passive diagnostics build. */
     public static boolean armFallbackTest(Context context) {
-        if (context == null || !ObservedEndpointStore.isRunning(context)) return false;
-        synchronized (LOCK) {
-            if ("MATCH_ACTIVE".equals(state) || "MATCH_PENDING".equals(state)) return false;
-            testState = "ARMED";
-            testIp = "";
-            blockUntil = 0L;
-            testStartedAt = 0L;
-            observeUntil = 0L;
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                    .putString("test_state", testState)
-                    .putString("test_ip", "")
-                    .putLong("block_until", 0L)
-                    .putLong("test_started", 0L)
-                    .putLong("observe_until", 0L)
-                    .putInt("dropped_packets", 0)
-                    .remove("alternative_ip")
-                    .remove("alternative_domain")
-                    .apply();
-            addEvent(context, "تم تجهيز اختبار الانتقال للمباراة القادمة. سيبدأ فقط بعد تأكيد MATCH_ACTIVE.");
-            return true;
+        if (context != null) {
+            addEvent(context, "اختبار إسقاط الحزم معطل في وضع التشخيص الشامل؛ تمرير UDP يبقى دون تدخل.");
         }
+        return false;
     }
 
     public static void cancelFallbackTest(Context context, String reason) {
