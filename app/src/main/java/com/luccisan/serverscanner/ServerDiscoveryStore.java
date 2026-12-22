@@ -82,10 +82,10 @@ public final class ServerDiscoveryStore {
     }
 
     private static String regionToken(String hostname) {
-        java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("^obr-([a-z0-9][a-z0-9-]*)-act-[0-9]+\\\\.bounty-rush\\\\.com$",
-                        java.util.regex.Pattern.CASE_INSENSITIVE)
-                .matcher(hostname);
-        return matcher.matches() ? matcher.group(1).toLowerCase(Locale.ROOT) : "unknown";
+        int prefixLength = "obr-".length();
+        int actIndex = hostname.indexOf("-act-", prefixLength);
+        if (!hostname.startsWith("obr-") || actIndex <= prefixLength
+                || !hostname.endsWith(".bounty-rush.com")) return "unknown";
+        return hostname.substring(prefixLength, actIndex).toLowerCase(Locale.ROOT);
     }
 }
