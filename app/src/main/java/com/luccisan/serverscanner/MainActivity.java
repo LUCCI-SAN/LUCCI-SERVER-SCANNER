@@ -561,35 +561,12 @@ public class MainActivity extends Activity {
             }
         }
 
-        Button fallbackButton;
-        if ("ARMED".equals(detectedTest) || "BLOCKING".equals(detectedTest)
-                || "OBSERVING".equals(detectedTest)) {
-            fallbackButton = button("إلغاء اختبار الانتقال", false);
-            fallbackButton.setOnClickListener(v -> {
-                MatchServerTracker.cancelFallbackTest(this, "إلغاء من واجهة التطبيق");
-                refreshDiscoveryCard();
-            });
-        } else {
-            fallbackButton = button("تجهيز اختبار الانتقال للمباراة القادمة", false);
-            boolean canArm = !"MATCH_ACTIVE".equals(detectedState)
-                    && !"MATCH_PENDING".equals(detectedState);
-            fallbackButton.setEnabled(canArm && ObservedEndpointStore.isRunning(this));
-            fallbackButton.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                    .setTitle("اختبار انتقال الخادم")
-                    .setMessage("بعد تأكيد المباراة، سيُسقط التطبيق حزم UDP/6001 المتجهة إلى أول خادم مباراة مرشح لمدة 6 ثوانٍ فقط، ثم يعيد تمريرها تلقائياً. قد يؤدي ذلك إلى انقطاع المباراة أو خسارتها. سيبحث التطبيق عن تدفق ثنائي الاتجاه إلى خادم بديل، لكن ذلك لا يضمن أن اللعب استمر بنجاح. فعّل الاختبار فقط عندما تقبل هذه المخاطرة.")
-                    .setNegativeButton("إلغاء", null)
-                    .setPositiveButton("تفعيل للاختبار القادم", (dialog, which) -> {
-                        boolean armed = MatchServerTracker.armFallbackTest(this);
-                        android.widget.Toast.makeText(this,
-                                armed ? "تم تجهيز الاختبار. سيبدأ بعد اكتشاف المباراة تلقائياً."
-                                        : "شغّل المحرك وانتظر العودة إلى الواجهة قبل تجهيز الاختبار.",
-                                android.widget.Toast.LENGTH_LONG).show();
-                        refreshDiscoveryCard();
-                    }).show());
-        }
-        LinearLayout.LayoutParams fallbackParams = lp(-1, 46);
-        fallbackParams.topMargin = dp(10);
-        discoveryRows.addView(fallbackButton, fallbackParams);
+        TextView noDropNotice = txt(
+                "اختبار إسقاط UDP/6001 معطل في هذا الإصدار. جميع حزم اللعبة تمر دون حجب أو تأخير.",
+                11, 0xFF8FC6A0, false);
+        LinearLayout.LayoutParams noDropParams = lp(-1, -2);
+        noDropParams.topMargin = dp(10);
+        discoveryRows.addView(noDropNotice, noDropParams);
 
         Button refreshMatchButton = button("تحديث حالة الاكتشاف", true);
         LinearLayout.LayoutParams refreshMatchParams = lp(-1, 42);
