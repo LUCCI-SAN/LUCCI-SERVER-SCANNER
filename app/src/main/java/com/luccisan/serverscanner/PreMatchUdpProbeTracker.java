@@ -313,7 +313,7 @@ final class PreMatchUdpProbeTracker {
             result.put("mode", "PASSIVE_CURRENT_SESSION_ALL_PHASES");
             result.put("phaseAccounting", "LOBBY_AND_MATCH_COUNTERS_PER_ENDPOINT");
             result.put("status", "NO_UDP_5111_OR_6001_OBSERVED");
-            result.put("note", "رصد سلبي لـ UDP/5111 وUDP/6001 فقط. لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم ليست Ping؛ وتطابق الحمولة التامة مجرد مرشح RTT غير مؤكد.");
+            result.put("note", "رصد سلبي لـ UDP/5111 وUDP/6001 فقط. لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم ليست Ping؛ وتطابق بصمة CRC32 مع طول الحزمة مجرد مرشح زمني، وليس تطابق حمولة مؤكداً أو RTT مثبتاً.");
             result.put("endpoints", new JSONArray());
         } catch (JSONException ignored) { }
         return result;
@@ -328,7 +328,7 @@ final class PreMatchUdpProbeTracker {
             result.put("status", ENDPOINTS.isEmpty()
                     ? "NO_UDP_5111_OR_6001_OBSERVED" : "UDP_5111_OR_6001_TRAFFIC_OBSERVED");
             result.put("ports", new JSONArray().put(TARGET_PORT).put(MATCH_PORT));
-            result.put("note", "رصد سلبي لـ UDP/5111 وUDP/6001 فقط. لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم تقيس الإيقاع فقط وليست Ping. تطابق الحمولة التامة مرشح RTT غير مؤكد، وليس قياساً مثبتاً لبروتوكول اللعبة.");
+            result.put("note", "رصد سلبي لـ UDP/5111 وUDP/6001 فقط. لا تُرسل حزم اختبار ولا يُحجب أي اتصال. فواصل الحزم تقيس الإيقاع فقط وليست Ping. تطابق بصمة CRC32 مع طول الحزمة مرشح زمني فقط، وقد يحدث تصادم؛ وليس RTT مثبتاً لبروتوكول اللعبة.");
             for (EndpointStats stats : ENDPOINTS.values()) {
                 JSONObject item = new JSONObject();
                 item.put("ip", stats.ip);
@@ -538,7 +538,7 @@ final class PreMatchUdpProbeTracker {
 
     private static String interpretation(EndpointStats stats) {
         if (stats.txPackets == 0 || stats.rxPackets == 0) return "ONE_WAY_OR_INSUFFICIENT_BIDIRECTIONAL_DATA";
-        if (!stats.payloadFingerprintReturnMs.isEmpty()) return "IDENTICAL_PAYLOAD_RETURN_CANDIDATES_ONLY_NOT_VALIDATED_RTT";
+        if (!stats.payloadFingerprintReturnMs.isEmpty()) return "CRC32_LENGTH_FINGERPRINT_RETURN_CANDIDATES_ONLY_NOT_VALIDATED_RTT";
         return "BIDIRECTIONAL_TRAFFIC_ONLY_PROTOCOL_CORRELATION_NOT_FOUND";
     }
 
