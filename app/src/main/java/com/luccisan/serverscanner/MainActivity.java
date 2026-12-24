@@ -43,10 +43,11 @@ import android.widget.Toast;
 import org.json.JSONArray;
 
 public class MainActivity extends Activity {
-    private static final int BG = 0xFF050A14;
-    private static final int PANEL = 0xF20A1424;
-    private static final int BLUE = 0xFF318BFF;
-    private static final int CYAN = 0xFF71D5FF;
+    private static final int BG = 0xFF050912;
+    private static final int PANEL = 0xF20B1421;
+    private static final int BLUE = 0xFF6CAFFF;
+    private static final int CYAN = 0xFF9ED7EE;
+    private static final int GOLD = 0xFFC7A66A;
     private static final int WHITE = 0xFFEAF2FF;
     private static final int MUTED = 0xFF91A4BF;
     private static final int VPN_REQUEST_CODE = 8041;
@@ -69,6 +70,8 @@ public class MainActivity extends Activity {
     private EnergyButton activationButton;
     private ToneGenerator tones;
     private LucciBackdrop backdrop;
+    private ImageView lucciHero;
+    private boolean lastHeroActive;
     private final Runnable refreshTask = new Runnable() {
         @Override public void run() {
             refreshLiveValues();
