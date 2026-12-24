@@ -753,16 +753,7 @@ public class MainActivity extends Activity {
         LucciBackdrop(Activity context) {
             super(context);
             human = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_portrait_art);
-            Bitmap source = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_brand);
-            Bitmap crop = null;
-            if (source != null) {
-                int cw = Math.min(source.getWidth(), (int)(source.getHeight() * .98f));
-                int left = Math.max(0, Math.min(source.getWidth() - cw, (int)(source.getWidth() * .28f)));
-                int ch = Math.min(source.getHeight(), (int)(source.getHeight() * .66f));
-                crop = Bitmap.createBitmap(source, left, 0, cw, ch);
-                source.recycle();
-            }
-            hybrid = crop;
+            hybrid = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_hybrid_active);
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
         }
         void setActive(boolean value) { if (active != value) { active = value; invalidate(); } }
