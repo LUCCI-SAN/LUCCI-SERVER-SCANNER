@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
     private ToneGenerator tones;
     private LucciBackdrop backdrop;
     private ImageView lucciHero;
+    private TextView lucciFormLabel;
     private boolean lastHeroActive;
     private final Runnable refreshTask = new Runnable() {
         @Override public void run() {
@@ -219,6 +220,7 @@ public class MainActivity extends Activity {
         if (content == null) return;
         content.removeAllViews();
         lucciHero = null;
+        lucciFormLabel = null;
         activationButton = null;
         statusValue = null;
         if ("HOME".equals(selectedTab)) renderHome();
@@ -283,6 +285,7 @@ public class MainActivity extends Activity {
                 new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         badgeParams.topMargin = dp(10);
         hero.addView(formBadge, badgeParams);
+        lucciFormLabel = formBadge;
 
         activationButton = new EnergyButton(this);
         activationButton.setActive(running);
@@ -600,6 +603,10 @@ public class MainActivity extends Activity {
                     : R.drawable.lucci_portrait_art);
         }
         if (activationLabel != null) activationLabel.setText(running ? "TAP TO DEACTIVATE" : "TAP TO ACTIVATE");
+        if (lucciFormLabel != null) {
+            lucciFormLabel.setText(running ? "LEOPARD FORM  /  ONLINE" : "HUMAN FORM  /  STANDBY");
+            lucciFormLabel.setTextColor(running ? 0xFF8CE8C2 : GOLD);
+        }
         if (downloadSpeedInfoValue != null) downloadSpeedInfoValue.setText(NetworkSpeedMonitor.getDownloadValue());
         if (uploadSpeedInfoValue != null) uploadSpeedInfoValue.setText(NetworkSpeedMonitor.getUploadValue());
         if (running && connectedSince == 0L) connectedSince = System.currentTimeMillis();
