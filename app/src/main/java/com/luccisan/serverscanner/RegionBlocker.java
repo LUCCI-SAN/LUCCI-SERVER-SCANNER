@@ -17,6 +17,7 @@ final class RegionBlocker {
             "^obr-(frankfurt|tokyo|oregon)-act-[0-9]+\\.bounty-rush\\.com\\.?$");
     private static final Map<String, String> REGION_BY_IP = new ConcurrentHashMap<>();
     private static final AtomicLong DROPPED = new AtomicLong();
+    private static final Map<String, AtomicLong> DROPPED_BY_IP = new ConcurrentHashMap<>();
     private static volatile boolean enabled;
     private static volatile String selected = "frankfurt";
 
@@ -30,6 +31,7 @@ final class RegionBlocker {
     static void beginSession() {
         REGION_BY_IP.clear();
         DROPPED.set(0);
+        DROPPED_BY_IP.clear();
     }
 
     static String regionOf(String domain) {
@@ -48,7 +50,19 @@ final class RegionBlocker {
         String region = REGION_BY_IP.get(ip);
         if (region == null || region.equals(selected)) return false;
         DROPPED.incrementAndGet();
+        DROPPED_BY_IP.computeIfAbsent(ip, key -> new AtomicLong()).incrementAndGet();
         return true;
+    }
+
+    /** Every server address the blocker can recognise, with what it dropped for each. */
+    static String summary() {
+        StringBuilder out = new StringBuilder();
+        for (Map.Entry<String, String> entry : REGION_BY_IP.entrySet()) {
+            AtomicLong count = DROPPED_BY_IP.get(entry.getKey());
+            out.append(entry.getKey()).append(' ').append(entry.getValue())
+                    .append(" dropped=").append(count == null ? 0 : count.get()).append('\n');
+        }
+        return out.toString();
     }
 
     static long droppedCount() {

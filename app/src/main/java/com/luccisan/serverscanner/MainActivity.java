@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
     private LinearLayout content;
     private LinearLayout nav;
     private TextView statusValue;
+    private TextView engineBadge;
     private TextView regionValue;
     private TextView serverCountValue;
     private TextView connectionTimeValue;
@@ -274,6 +275,7 @@ public class MainActivity extends Activity {
         statusParams.topMargin = dp(13);
         content.addView(status, statusParams);
         rowTitle(status, "ENGINE STATUS", running ? "ACTIVE" : "STANDBY");
+        engineBadge = (TextView) ((LinearLayout) status.getChildAt(0)).getChildAt(1);
         statusValue = label(running ? "●  DISCOVERY RUNNING" : "○  READY TO ACTIVATE",
                 12, running ? 0xFF83E0B0 : 0xFFD1D9E4, true);
         LinearLayout.LayoutParams statusValueParams = new LinearLayout.LayoutParams(-1, -2);
@@ -628,6 +630,7 @@ public class MainActivity extends Activity {
     private void refreshLiveValues() {
         if (isFinishing() || isDestroyed()) return;
         boolean running = ObservedEndpointStore.isRunning(this);
+        if (engineBadge != null) engineBadge.setText(running ? "ACTIVE" : "STANDBY");
         if (statusValue != null) {
             statusValue.setText(running ? "● SYSTEM ACTIVE  /  DISCOVERY RUNNING" : "○ SYSTEM STANDBY");
             statusValue.setTextColor(running ? 0xFF83E0B0 : MUTED);
@@ -702,6 +705,10 @@ public class MainActivity extends Activity {
                 + "vpn_running=" + ObservedEndpointStore.isRunning(this) + "\n"
                 + "selected_region=" + selectedRegion + "\n"
                 + "discovered_records=" + discoveredCount() + "\n"
+                + "block_enabled=" + blockingEnabled() + "\n"
+                + "blocked_packets=" + RegionBlocker.droppedCount() + "\n"
+                + "known_server_ips=\n" + RegionBlocker.summary()
+                + "udp_5111_6001=\n" + PreMatchUdpProbeTracker.snapshot(this).optJSONArray("endpoints") + "\n"
                 + "events_newest_first=\n" + RelayDiagnostics.getEvents(this).toString();
         ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (clipboard != null) {
