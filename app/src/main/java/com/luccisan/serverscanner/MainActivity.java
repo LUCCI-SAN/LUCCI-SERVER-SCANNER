@@ -851,23 +851,30 @@ public class MainActivity extends Activity {
                     R.drawable.lucci_portrait_art, options);
             hybrid = BitmapFactory.decodeResource(getResources(),
                     R.drawable.lucci_hybrid_active, options);
-            removeHybridCornerLabel(hybrid);
+            hybrid = removeHybridCornerLabel(hybrid);
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
             setWillNotDraw(false);
         }
 
-        private void removeHybridCornerLabel(Bitmap bitmap) {
-            if (bitmap == null) return;
+        private Bitmap removeHybridCornerLabel(Bitmap bitmap) {
+            if (bitmap == null) return null;
+            // Resource bitmaps are immutable. Draw only on a mutable ARGB copy so
+            // Canvas(bitmap) cannot throw IllegalStateException during app startup.
+            Bitmap editable = bitmap.copy(Bitmap.Config.ARGB_8888, true);
+            if (editable == null) return bitmap;
+            if (bitmap != editable && !bitmap.isRecycled()) bitmap.recycle();
+
             // The small CP0 stamp is baked into the top-right background of this asset.
-            Canvas c = new Canvas(bitmap);
+            Canvas c = new Canvas(editable);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            p.setShader(new LinearGradient(bitmap.getWidth() * .68f, 0f,
-                    bitmap.getWidth(), bitmap.getHeight() * .16f,
+            p.setShader(new LinearGradient(editable.getWidth() * .68f, 0f,
+                    editable.getWidth(), editable.getHeight() * .16f,
                     new int[]{0x00101A35, 0xCC101A35, 0xEE101A35},
                     null, Shader.TileMode.CLAMP));
-            c.drawRect(bitmap.getWidth() * .70f, 0f, bitmap.getWidth(),
-                    bitmap.getHeight() * .15f, p);
+            c.drawRect(editable.getWidth() * .70f, 0f, editable.getWidth(),
+                    editable.getHeight() * .15f, p);
             p.setShader(null);
+            return editable;
         }
 
         void setActive(boolean value) {
