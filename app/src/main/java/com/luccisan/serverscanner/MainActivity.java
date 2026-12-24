@@ -803,29 +803,57 @@ public class MainActivity extends Activity {
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inScaled = false;
             options.inPreferredConfig = Bitmap.Config.RGB_565;
-            human = BitmapFactory.decodeResource(getResources(),
-                    R.drawable.lucci_portrait_art, options);
             Bitmap brandArtwork = BitmapFactory.decodeResource(getResources(),
                     R.drawable.lucci_brand, options);
+            Bitmap humanArtwork = null;
             Bitmap hybridArtwork = null;
             if (brandArtwork != null) {
-                // Build a portrait hybrid crop from the large brand artwork instead of
-                // stretching the old 192x288 hybrid thumbnail across the entire display.
                 int cropWidth = Math.min(brandArtwork.getWidth(),
                         Math.round(brandArtwork.getHeight() * .462f));
-                int cropLeft = Math.min(250,
-                        Math.max(0, brandArtwork.getWidth() - cropWidth));
-                Bitmap crop = Bitmap.createBitmap(brandArtwork, cropLeft, 0,
-                        cropWidth, brandArtwork.getHeight());
-                hybridArtwork = Bitmap.createScaledBitmap(crop, 512, 1108, true);
-                if (crop != hybridArtwork) crop.recycle();
-                if (brandArtwork != hybridArtwork) brandArtwork.recycle();
+                int cropHeight = Math.min(700, brandArtwork.getHeight());
+                int humanLeft = Math.max(0, brandArtwork.getWidth() - cropWidth);
+                // The right crop isolates Lucci's human face and white suit.
+                humanArtwork = buildPortraitArtwork(brandArtwork, humanLeft,
+                        cropWidth, cropHeight, false);
+                // The left crop isolates the leopard head, fur and spotted shoulder.
+                hybridArtwork = buildPortraitArtwork(brandArtwork, 0,
+                        cropWidth, cropHeight, true);
+                brandArtwork.recycle();
             }
+            human = humanArtwork != null ? humanArtwork
+                    : BitmapFactory.decodeResource(getResources(),
+                            R.drawable.lucci_portrait_art, options);
             hybrid = hybridArtwork != null ? hybridArtwork
                     : BitmapFactory.decodeResource(getResources(),
                             R.drawable.lucci_hybrid_active, options);
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
             setWillNotDraw(false);
+        }
+
+        private Bitmap buildPortraitArtwork(Bitmap source, int left, int width,
+                                             int cropHeight, boolean leopardForm) {
+            int outputHeight = Math.round(width / .462f);
+            Bitmap output = Bitmap.createBitmap(width, outputHeight, Bitmap.Config.RGB_565);
+            Canvas artCanvas = new Canvas(output);
+            Paint artPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            artCanvas.drawColor(leopardForm ? 0xFF070B15 : 0xFF080C15);
+
+            Bitmap crop = Bitmap.createBitmap(source, left, 0, width, cropHeight);
+            artCanvas.drawBitmap(crop, 0f, 0f, artPaint);
+            crop.recycle();
+
+            // Fade the lower edge into the app's dark UI so no baked-in title is visible.
+            int mid = (int) (cropHeight * .62f);
+            artPaint.setShader(new LinearGradient(0f, mid, 0f, outputHeight,
+                    new int[]{0x00070B15, 0x66070B15, 0xF5070B15},
+                    null, Shader.TileMode.CLAMP));
+            artCanvas.drawRect(0f, mid, width, outputHeight, artPaint);
+            artPaint.setShader(null);
+
+            // Add a restrained state tint without changing the character's line detail.
+            artPaint.setColor(leopardForm ? 0x1D6650C5 : 0x123B7EC5);
+            artCanvas.drawRect(0f, 0f, width, outputHeight, artPaint);
+            return output;
         }
 
         void setActive(boolean value) {
