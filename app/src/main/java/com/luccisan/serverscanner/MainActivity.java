@@ -63,8 +63,8 @@ public class MainActivity extends Activity {
     private TextView regionValue;
     private TextView serverCountValue;
     private TextView connectionTimeValue;
-    private TextView latencyValue;
-    private TextView networkLatencyValue;
+    private TextView downloadSpeedInfoValue;
+    private TextView uploadSpeedInfoValue;
     private TextView activationLabel;
     private EnergyButton activationButton;
     private ToneGenerator tones;
@@ -240,11 +240,10 @@ public class MainActivity extends Activity {
         m2p.topMargin = dp(8);
         content.addView(metrics2, m2p);
         metrics2.addView(metric("CONNECTION TIME", "00:00", 1), new LinearLayout.LayoutParams(0, dp(76), 1f));
-        metrics2.addView(metric("NETWORK RTT", NetworkLatencyMonitor.getDisplayValue(), 2), new LinearLayout.LayoutParams(0, dp(76), 1f));
+        metrics2.addView(metric("NETWORK SPEED", NetworkSpeedMonitor.getDisplayValue(), 2), new LinearLayout.LayoutParams(0, dp(84), 1f));
         regionValue = null;
         serverCountValue = null;
         connectionTimeValue = null;
-        latencyValue = null;
     }
 
     private void renderRegions() {
@@ -391,8 +390,8 @@ public class MainActivity extends Activity {
         infoRow(info, "DISCOVERED SERVERS", discoveredCount());
         infoRow(info, "CONNECTION TIME", connectionDuration());
         infoRow(info, "LAST ACTIVITY", "Passive discovery");
-        networkLatencyValue = infoRow(info, "NETWORK RTT", NetworkLatencyMonitor.getDisplayValue());
-        infoRow(info, "GAME SERVER RTT", "Not measured / not validated");
+        downloadSpeedInfoValue = infoRow(info, "DOWNLOAD SPEED", NetworkSpeedMonitor.getDownloadValue());
+        uploadSpeedInfoValue = infoRow(info, "UPLOAD SPEED", NetworkSpeedMonitor.getUploadValue());
         Button sound = actionButton("SOUND: " + (soundsEnabled ? "ON" : "OFF"));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(46));
         bp.topMargin = dp(12);
@@ -514,20 +513,21 @@ public class MainActivity extends Activity {
         if (activationButton != null) activationButton.setActive(running);
         if (backdrop != null) backdrop.setActive(running);
         if (activationLabel != null) activationLabel.setText(running ? "TAP TO DEACTIVATE" : "TAP TO ACTIVATE");
-        if (networkLatencyValue != null) networkLatencyValue.setText(NetworkLatencyMonitor.getDisplayValue());
+        if (downloadSpeedInfoValue != null) downloadSpeedInfoValue.setText(NetworkSpeedMonitor.getDownloadValue());
+        if (uploadSpeedInfoValue != null) uploadSpeedInfoValue.setText(NetworkSpeedMonitor.getUploadValue());
         if (running && connectedSince == 0L) connectedSince = System.currentTimeMillis();
         if (!running) connectedSince = 0L;
-        NetworkLatencyMonitor.refreshIfDue(getApplicationContext(), handler);
+        NetworkSpeedMonitor.sample();
         if (content != null && "HOME".equals(selectedTab)) {
             // Rebuild only the small dashboard metrics when returning from a tab.
             TextView region = findMetricValue("SELECTED REGION");
             TextView servers = findMetricValue("SERVERS FOUND");
             TextView time = findMetricValue("CONNECTION TIME");
-            TextView latency = findMetricValue("NETWORK RTT");
+            TextView speed = findMetricValue("NETWORK SPEED");
             if (region != null) region.setText(regionName());
             if (servers != null) servers.setText(discoveredCount());
             if (time != null) time.setText(connectionDuration());
-            if (latency != null) latency.setText(NetworkLatencyMonitor.getDisplayValue());
+            if (speed != null) speed.setText(NetworkSpeedMonitor.getDisplayValue());
         }
     }
 
@@ -606,7 +606,7 @@ public class MainActivity extends Activity {
         TextView t = label(title, 8, MUTED, true);
         t.setLetterSpacing(.04f);
         box.addView(t);
-        TextView v = label(value, 14, index == 2 ? CYAN : WHITE, true);
+        TextView v = label(value, index == 2 ? 11 : 14, index == 2 ? CYAN : WHITE, true);
         LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
         vp.topMargin = dp(7);
         box.addView(v, vp);
