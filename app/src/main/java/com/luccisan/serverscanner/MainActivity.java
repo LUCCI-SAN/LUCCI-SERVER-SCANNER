@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private TextView serverCountValue;
     private TextView connectionTimeValue;
     private TextView latencyValue;
+    private TextView networkLatencyValue;
     private TextView activationLabel;
     private EnergyButton activationButton;
     private ToneGenerator tones;
@@ -390,7 +391,7 @@ public class MainActivity extends Activity {
         infoRow(info, "DISCOVERED SERVERS", discoveredCount());
         infoRow(info, "CONNECTION TIME", connectionDuration());
         infoRow(info, "LAST ACTIVITY", "Passive discovery");
-        infoRow(info, "NETWORK RTT", NetworkLatencyMonitor.getDisplayValue());
+        networkLatencyValue = infoRow(info, "NETWORK RTT", NetworkLatencyMonitor.getDisplayValue());
         infoRow(info, "GAME SERVER RTT", "Not measured / not validated");
         Button sound = actionButton("SOUND: " + (soundsEnabled ? "ON" : "OFF"));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(46));
@@ -513,6 +514,7 @@ public class MainActivity extends Activity {
         if (activationButton != null) activationButton.setActive(running);
         if (backdrop != null) backdrop.setActive(running);
         if (activationLabel != null) activationLabel.setText(running ? "TAP TO DEACTIVATE" : "TAP TO ACTIVATE");
+        if (networkLatencyValue != null) networkLatencyValue.setText(NetworkLatencyMonitor.getDisplayValue());
         if (running && connectedSince == 0L) connectedSince = System.currentTimeMillis();
         if (!running) connectedSince = 0L;
         NetworkLatencyMonitor.refreshIfDue(getApplicationContext(), handler);
@@ -620,17 +622,19 @@ public class MainActivity extends Activity {
         parent.addView(row);
     }
 
-    private void infoRow(LinearLayout parent, String key, String value) {
+    private TextView infoRow(LinearLayout parent, String key, String value) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(8), 0, dp(8));
         TextView k = label(key, 9, MUTED, true);
         row.addView(k, new LinearLayout.LayoutParams(0, -2, 1f));
-        row.addView(label(value, 10, WHITE, true));
+        TextView v = label(value, 10, WHITE, true);
+        row.addView(v);
         parent.addView(row);
         View line = new View(this);
         line.setBackgroundColor(0x333B638A);
         parent.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+        return v;
     }
 
     private Button actionButton(String text) {
@@ -724,14 +728,14 @@ public class MainActivity extends Activity {
             Bitmap image = active && hybrid != null ? hybrid : human;
             if (image != null) {
                 float phase=(System.currentTimeMillis()-start)/1000f;
-                float targetW=w*(active?1.10f:1.02f);
-                float targetH=h*(active?.82f:.88f);
+                float targetW=w*1.18f;
+                float targetH=h*1.12f;
                 float scale=Math.max(targetW/image.getWidth(),targetH/image.getHeight());
                 float dw=image.getWidth()*scale, dh=image.getHeight()*scale;
                 float bob=(float)Math.sin(phase*.62f)*dp(7);
                 float left=(w-dw)*.5f;
-                float top=(h-dh)*.43f+bob;
-                p.setAlpha(active?94:82);
+                float top=(h-dh)*.46f+bob;
+                p.setAlpha(active?210:205);
                 if(active){
                     ColorMatrix cm=new ColorMatrix(new float[]{
                         1.15f,0,0,0,10, 0,1.0f,0,0,4, 0,0,1.28f,0,18, 0,0,0,1,0
@@ -743,7 +747,7 @@ public class MainActivity extends Activity {
                 p.setAlpha(255);
                 if(active) drawHybridAura(canvas,w,h,phase);
             }
-            p.setShader(new LinearGradient(0,0,0,h,new int[]{0x77040A15,0x16040A15,0xCC040812},null,Shader.TileMode.CLAMP));
+            p.setShader(new LinearGradient(0,0,0,h,new int[]{0x88040A15,0x22040A15,0x99040812},null,Shader.TileMode.CLAMP));
             canvas.drawRect(0,0,w,h,p);
             p.setShader(null);
             postInvalidateDelayed(65L);
