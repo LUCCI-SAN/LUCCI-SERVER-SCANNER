@@ -50,6 +50,34 @@ public class DnsMonitorVpnService extends VpnService {
     private Network underlyingNetwork;
     private ConnectivityManager.NetworkCallback networkCallback;
     private final Handler watchdogHandler = new Handler(Looper.getMainLooper());
+    private static final int MAX_RESTART_WAITS = 90;
+    private int restartWaits;
+    private int engineRestarts;
+    // Restarts the engine once a usable network is back, instead of staying stopped.
+    private final Runnable restartTask = new Runnable() {
+        @Override
+        public void run() {
+            ConnectivityManager manager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            Network network = manager == null ? null : manager.getActiveNetwork();
+            if (network != null && findLocalIpv4(manager.getLinkProperties(network)) != null) {
+                startMonitor();
+            } else if (++restartWaits < MAX_RESTART_WAITS) {
+                watchdogHandler.postDelayed(this, 2000);
+            } else {
+                fail("لم يعد الإنترنت خلال 3 دقائق؛ أُوقف المحرك.");
+            }
+        }
+    };
+
+    private void recover(String reason) {
+        RelayDiagnostics.event(this, "VPN_ENGINE_RESTART: " + reason);
+        running = false;
+        stopEngineResources();
+        ObservedEndpointStore.setState(this, false, "تتم إعادة تشغيل المحرك تلقائياً…");
+        restartWaits = 0;
+        watchdogHandler.postDelayed(restartTask, 1500);
+    }
+
     private final Runnable engineWatchdog = new Runnable() {
         @Override
         public void run() {
@@ -62,7 +90,8 @@ public class DnsMonitorVpnService extends VpnService {
                 healthy = false;
             }
             if (!healthy) {
-                fail("توقف أحد مكونات محرك VPN؛ أُغلقت واجهة VPN لإعادة اتصال OPBR إلى مساره الطبيعي.");
+                if (++engineRestarts <= 3) recover("توقف أحد مكونات محرك VPN");
+                else fail("توقف أحد مكونات محرك VPN؛ أُغلقت واجهة VPN لإعادة اتصال OPBR إلى مساره الطبيعي.");
                 return;
             }
             try {
@@ -114,6 +143,8 @@ public class DnsMonitorVpnService extends VpnService {
             }
             return START_STICKY;
         }
+        engineRestarts = 0;
+        watchdogHandler.removeCallbacks(restartTask);
         if (!running) startMonitor();
         return START_STICKY;
     }
@@ -304,8 +335,7 @@ public class DnsMonitorVpnService extends VpnService {
                     if (network == null || isVpnNetwork(network)) return;
                     if (underlyingNetwork != null && !network.equals(underlyingNetwork)
                             && (running || vpnInterface != null)) {
-                        watchdogHandler.post(() -> fail(
-                                "تغيرت الشبكة الأساسية؛ أُغلق النفق لتجنب استخدام عنوان محلي قديم."));
+                        watchdogHandler.post(() -> recover("تغيرت الشبكة الأساسية"));
                     }
                 }
 
@@ -315,8 +345,7 @@ public class DnsMonitorVpnService extends VpnService {
                     if (network == null || isVpnNetwork(network)) return;
                     if (network.equals(underlyingNetwork)
                             && (running || vpnInterface != null)) {
-                        watchdogHandler.post(() -> fail(
-                                "فُقد اتصال الإنترنت الأساسي؛ أُغلق النفق لإعادة OPBR إلى المسار الطبيعي."));
+                        watchdogHandler.post(() -> recover("فُقد اتصال الإنترنت الأساسي"));
                     }
                 }
             };
@@ -411,6 +440,7 @@ public class DnsMonitorVpnService extends VpnService {
 
     private void stopEngineResources() {
         watchdogHandler.removeCallbacks(engineWatchdog);
+        watchdogHandler.removeCallbacks(restartTask);
         if (connectivityManager != null && networkCallback != null) {
             try { connectivityManager.unregisterNetworkCallback(networkCallback); }
             catch (Exception ignored) {}

@@ -600,6 +600,18 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Ask Android to stop battery optimisation from killing the running engine.
+    private void requestBatteryExemption() {
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (power == null || power.isIgnoringBatteryOptimizations(getPackageName())) return;
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    android.net.Uri.parse("package:" + getPackageName())));
+        } catch (Exception ignored) {
+            Toast.makeText(this, "اضبط بطارية LUCCI على «بلا قيود» من إعدادات التطبيق.", Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void startVpnEngine() {
         Intent service = new Intent(this, DnsMonitorVpnService.class).setAction(DnsMonitorVpnService.ACTION_START);
         try {
@@ -607,6 +619,7 @@ public class MainActivity extends Activity {
             connectedSince = System.currentTimeMillis();
             Toast.makeText(this, "LUCCI activation requested.", Toast.LENGTH_SHORT).show();
             handler.postDelayed(this::refreshLiveValues, 1200L);
+            requestBatteryExemption();
         } catch (Exception e) {
             Toast.makeText(this, "Unable to start LUCCI: " + e.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
         }
