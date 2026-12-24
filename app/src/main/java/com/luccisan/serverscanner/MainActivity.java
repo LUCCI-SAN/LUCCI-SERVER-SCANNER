@@ -115,7 +115,7 @@ public class MainActivity extends Activity {
         splash.addView(atmosphere, new FrameLayout.LayoutParams(-1, -1));
 
         ImageView portrait = new ImageView(this);
-        portrait.setImageResource(R.drawable.lucci_human_full);
+        portrait.setImageResource(R.drawable.lucci_portrait_art);
         portrait.setScaleType(ImageView.ScaleType.FIT_CENTER);
         portrait.setAdjustViewBounds(true);
         FrameLayout.LayoutParams portraitParams =
@@ -785,8 +785,8 @@ public class MainActivity extends Activity {
             super(context);
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inScaled = false;
-            human = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_human_full, options);
-            hybrid = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_hybrid_full, options);
+            human = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_portrait_art, options);
+            hybrid = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_hybrid_active, options);
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
             setWillNotDraw(false);
         }
