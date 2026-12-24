@@ -257,10 +257,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams selp = new LinearLayout.LayoutParams(-1, dp(42));
         selp.topMargin = dp(8);
         content.addView(selected, selp);
-        content.addView(regionChoice("MIDDLE EAST & NORTH AFRICA", "FRANKFURT", "frankfurt"));
-        content.addView(regionChoice("EUROPE", "FRANKFURT", "frankfurt"));
-        content.addView(regionChoice("EAST ASIA", "TOKYO", "tokyo"));
-        content.addView(regionChoice("NORTH AMERICA", "OREGON", "oregon"));
+        regionChoice("MIDDLE EAST & NORTH AFRICA", "FRANKFURT", "frankfurt");
+        regionChoice("EUROPE", "FRANKFURT", "frankfurt");
+        regionChoice("EAST ASIA", "TOKYO", "tokyo");
+        regionChoice("NORTH AMERICA", "OREGON", "oregon");
         TextView note = label("Region choice is saved locally. Routing enforcement is not enabled in this UI build.", 10, MUTED, false);
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
         np.topMargin = dp(10);
