@@ -35,6 +35,8 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.ProgressBar;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -123,7 +125,20 @@ public class MainActivity extends Activity {
         stack.setScaleY(.96f);
         stack.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(650)
                 .setInterpolator(new DecelerateInterpolator()).start();
-        handler.postDelayed(this::buildMainScreen, 720L);
+        ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setProgress(0);
+        progress.setIndeterminate(false);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(CYAN));
+        progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x554B6B8C));
+        FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(dp(190), dp(3), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        progressParams.bottomMargin = dp(54);
+        splash.addView(progress, progressParams);
+        android.animation.ValueAnimator loading = android.animation.ValueAnimator.ofInt(0, 100);
+        loading.setDuration(3000L);
+        loading.addUpdateListener(a -> progress.setProgress((Integer)a.getAnimatedValue()));
+        loading.start();
+        handler.postDelayed(this::buildMainScreen, 3000L);
     }
 
     private void buildMainScreen() {
@@ -175,7 +190,6 @@ public class MainActivity extends Activity {
         content.removeAllViews();
         if ("HOME".equals(selectedTab)) renderHome();
         else if ("REGIONS".equals(selectedTab)) renderRegions();
-        else if ("SERVERS".equals(selectedTab)) renderServers();
         else renderInfo();
         renderNavigation();
     }
@@ -249,14 +263,18 @@ public class MainActivity extends Activity {
         rowTitle(selectedCard, "CURRENT REGION", "MANUAL");
         selectedCard.addView(label(regionName().toUpperCase(), 17, CYAN, true));
 
-        TextView optionsTitle = label("CHOOSE YOUR ROUTING REGION", 11, WHITE, true);
-        LinearLayout.LayoutParams otp = new LinearLayout.LayoutParams(-1, -2);
-        otp.topMargin = dp(14);
-        content.addView(optionsTitle, otp);
-        regionChoice("MIDDLE EAST & NORTH AFRICA", "FRANKFURT", "frankfurt");
-        regionChoice("EUROPE", "FRANKFURT", "frankfurt");
-        regionChoice("EAST ASIA", "TOKYO", "tokyo");
-        regionChoice("NORTH AMERICA", "OREGON", "oregon");
+        Button regionMenu = actionButton("SELECT REGION  •  " + regionName().toUpperCase() + "  ▾");
+        LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(-1, dp(48));
+        menuParams.topMargin = dp(12);
+        content.addView(regionMenu, menuParams);
+        regionMenu.setOnClickListener(v -> {
+            PopupMenu menu = new PopupMenu(this, regionMenu);
+            menu.getMenu().add("Middle East & North Africa — Frankfurt").setOnMenuItemClickListener(item -> { chooseRegion("frankfurt"); return true; });
+            menu.getMenu().add("Europe — Frankfurt").setOnMenuItemClickListener(item -> { chooseRegion("frankfurt"); return true; });
+            menu.getMenu().add("East Asia — Tokyo").setOnMenuItemClickListener(item -> { chooseRegion("tokyo"); return true; });
+            menu.getMenu().add("North America — Oregon").setOnMenuItemClickListener(item -> { chooseRegion("oregon"); return true; });
+            menu.show();
+        });
         TextView note = label("Region selection is saved locally. Actual traffic routing is not yet enabled.", 10, MUTED, false);
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
         np.topMargin = dp(10);
@@ -372,7 +390,8 @@ public class MainActivity extends Activity {
         infoRow(info, "DISCOVERED SERVERS", discoveredCount());
         infoRow(info, "CONNECTION TIME", connectionDuration());
         infoRow(info, "LAST ACTIVITY", "Passive discovery");
-        infoRow(info, "LATENCY", "N/A — no validated game RTT");
+        infoRow(info, "NETWORK RTT", NetworkLatencyMonitor.getDisplayValue());
+        infoRow(info, "GAME SERVER RTT", "Not measured / not validated");
         Button sound = actionButton("SOUND: " + (soundsEnabled ? "ON" : "OFF"));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(46));
         bp.topMargin = dp(12);
@@ -388,13 +407,40 @@ public class MainActivity extends Activity {
         d.topMargin = dp(8);
         info.addView(diagnostic, d);
         diagnostic.setOnClickListener(v -> copyDiagnostics());
+
+        addGap(content, 14);
+        content.addView(label("SERVER DISCOVERY", 16, WHITE, true));
+        addGap(content, 6);
+        LinearLayout servers = panel();
+        content.addView(servers);
+        rowTitle(servers, "OBSERVED MATCH ENDPOINTS", "LOCAL");
+        servers.addView(label(discoveredCount() + " discovered records", 17, WHITE, true));
+        servers.addView(label("Only observed OPBR match-pattern hostnames are listed. Login, gateway and shared services are excluded.", 10, MUTED, false));
+        addGap(servers, 8);
+        servers.addView(label("obr-{region}-act-{number}.bounty-rush.com", 11, CYAN, true));
+        JSONArray records = ServerDiscoveryStore.snapshot(this);
+        int shown = 0;
+        for (int i = 0; i < records.length(); i++) {
+            org.json.JSONObject item = records.optJSONObject(i);
+            if (item == null) continue;
+            String hostname = item.optString("hostname", "");
+            if (hostname.isEmpty()) continue;
+            String token = item.optString("regionToken", "unknown").toLowerCase(java.util.Locale.ROOT);
+            if (!selectedRegion.equals(token)) continue;
+            TextView host = label(hostname + "  •  " + item.optInt("observations", 1) + " obs.", 10, WHITE, true);
+            LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
+            hp.topMargin = dp(7);
+            servers.addView(host, hp);
+            shown++;
+        }
+        if (shown == 0) servers.addView(label("No match servers detected for this region yet.", 10, MUTED, false));
+        servers.addView(label("Region choice is a saved preference only; it does not redirect or block game traffic.", 9, MUTED, false));
     }
 
     private void renderNavigation() {
         nav.removeAllViews();
         addNavItem("HOME", 0);
         addNavItem("REGIONS", 1);
-        addNavItem("SERVERS", 2);
         addNavItem("INFO", 3);
     }
 
@@ -469,6 +515,7 @@ public class MainActivity extends Activity {
         if (activationLabel != null) activationLabel.setText(running ? "TAP TO DEACTIVATE" : "TAP TO ACTIVATE");
         if (running && connectedSince == 0L) connectedSince = System.currentTimeMillis();
         if (!running) connectedSince = 0L;
+        NetworkLatencyMonitor.refreshIfDue(getApplicationContext(), handler);
         if (content != null && "HOME".equals(selectedTab)) {
             // Rebuild only the small dashboard metrics when returning from a tab.
             TextView region = findMetricValue("SELECTED REGION");
@@ -478,7 +525,7 @@ public class MainActivity extends Activity {
             if (region != null) region.setText(regionName());
             if (servers != null) servers.setText(discoveredCount());
             if (time != null) time.setText(connectionDuration());
-            if (latency != null) latency.setText("N/A");
+            if (latency != null) latency.setText(NetworkLatencyMonitor.getDisplayValue());
         }
     }
 
@@ -823,10 +870,10 @@ public class MainActivity extends Activity {
         private float zoom=1f,longitude=0f,latitude=.18f;
         private float lastX,lastY,downX,downY;
         private boolean dragging;
-        private long lastFrame=System.currentTimeMillis();
+        private long lastFrame=System.nanoTime();
         GlobeView(Activity context){
             super(context);
-            setLayerType(View.LAYER_TYPE_SOFTWARE,null);
+            setLayerType(View.LAYER_TYPE_HARDWARE,null);
             scaleDetector=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
                 @Override public boolean onScale(ScaleGestureDetector d){
                     zoom=Math.max(.85f,Math.min(2.2f,zoom*d.getScaleFactor()));invalidate();return true;
@@ -877,8 +924,10 @@ public class MainActivity extends Activity {
         }
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
-            long now=System.currentTimeMillis();
-            if(!dragging)longitude+=.0032f;
+            long now=System.nanoTime();
+            float dt=Math.min(.05f,Math.max(0f,(now-lastFrame)/1_000_000_000f));
+            lastFrame=now;
+            if(!dragging)longitude+=.19f*dt;
             float cx=getWidth()/2f,cy=getHeight()/2f;
             float radius=Math.min(getWidth(),getHeight())*.405f*zoom;
             p.setStyle(Paint.Style.FILL);
@@ -901,7 +950,7 @@ public class MainActivity extends Activity {
             p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);
             p.setTextSize(dp(9));p.setColor(CYAN);
             canvas.drawText(countryRings.isEmpty()?"COUNTRY DATA UNAVAILABLE":"NATURAL EARTH  /  COUNTRY BORDERS",cx,getHeight()-dp(8),p);
-            postInvalidateDelayed(45L);
+            postInvalidateOnAnimation();
         }
         private float[] project(float latDeg,float lonDeg,float cx,float cy,float r){
             double lat=Math.toRadians(latDeg),dlon=Math.toRadians(lonDeg)-longitude;
@@ -973,8 +1022,8 @@ public class MainActivity extends Activity {
                     if(e.getPointerCount()==1&&!scaleDetector.isInProgress()){
                         float dx=e.getX()-lastX,dy=e.getY()-lastY;
                         if(Math.abs(e.getX()-downX)+Math.abs(e.getY()-downY)>dp(6))dragging=true;
-                        longitude-=dx/(Math.max(1f,getWidth())*.52f);
-                        latitude=Math.max(-1.15f,Math.min(1.15f,latitude+dy/(Math.max(1f,getHeight())*.65f)));
+                        longitude-=dx/(Math.max(1f,getWidth())*.34f);
+                        latitude=Math.max(-1.15f,Math.min(1.15f,latitude+dy/(Math.max(1f,getHeight())*.43f)));
                         lastX=e.getX();lastY=e.getY();invalidate();
                     }return true;
                 case MotionEvent.ACTION_UP:
