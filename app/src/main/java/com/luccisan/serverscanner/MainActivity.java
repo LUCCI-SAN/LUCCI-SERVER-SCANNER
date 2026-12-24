@@ -704,27 +704,41 @@ public class MainActivity extends Activity {
             Path clip = new Path();
             clip.addRoundRect(new RectF(0, 0, w, h), dp(17), dp(17), Path.Direction.CW);
             canvas.clipPath(clip);
+            scratch.setStyle(Paint.Style.STROKE);
+            scratch.setStrokeCap(Paint.Cap.ROUND);
+            scratch.setStrokeJoin(Paint.Join.ROUND);
+            // Three restrained claw grooves sit only in the right border margin.
             for (int i = 0; i < 3; i++) {
-                float y = h * .34f + i * dp(9);
+                float y = h * .31f + i * dp(10);
                 Path cut = new Path();
-                cut.moveTo(w - dp(13), y - dp(8));
-                cut.cubicTo(w - dp(11), y - dp(3), w - dp(5), y + dp(5),
-                        w - dp(1), y + dp(10));
-                scratch.setStyle(Paint.Style.STROKE);
-                scratch.setStrokeCap(Paint.Cap.ROUND);
-                scratch.setStrokeJoin(Paint.Join.ROUND);
-                scratch.setStrokeWidth(dp(4.2f));
-                scratch.setColor(0xCC020611);
+                cut.moveTo(w - dp(19), y - dp(10));
+                cut.cubicTo(w - dp(15), y - dp(3), w - dp(8), y + dp(5),
+                        w - dp(3), y + dp(12));
+                scratch.setStrokeWidth(dp(4.8f));
+                scratch.setColor(0xE600050D);
                 canvas.drawPath(cut, scratch);
-                scratch.setStrokeWidth(dp(1.15f));
-                scratch.setColor(0xAA9D7FCB);
+                scratch.setStrokeWidth(dp(1.45f));
+                scratch.setColor(0xD0A88BCB);
                 canvas.drawPath(cut, scratch);
-                scratch.setStrokeWidth(dp(.7f));
-                scratch.setColor(0x88D8C7F4);
+                scratch.setStrokeWidth(dp(.75f));
+                scratch.setColor(0xA8E4D8F2);
                 canvas.save();
                 canvas.translate(-dp(1), -dp(1));
                 canvas.drawPath(cut, scratch);
                 canvas.restore();
+            }
+            // A short secondary claw engraving on the upper-left edge balances the panel.
+            for (int i = 0; i < 3; i++) {
+                float y = dp(19) + i * dp(7);
+                Path cut = new Path();
+                cut.moveTo(dp(2), y + dp(7));
+                cut.cubicTo(dp(7), y + dp(2), dp(11), y - dp(3), dp(15), y - dp(8));
+                scratch.setStrokeWidth(dp(3.6f));
+                scratch.setColor(0xD900050D);
+                canvas.drawPath(cut, scratch);
+                scratch.setStrokeWidth(dp(1.05f));
+                scratch.setColor(0xA58FB5D8);
+                canvas.drawPath(cut, scratch);
             }
             canvas.restore();
         }
@@ -952,9 +966,10 @@ public class MainActivity extends Activity {
             if (bitmap == null || alpha <= 0) return;
             float w = getWidth();
             float h = getHeight();
-            // Preserve the portrait's proportions and use a mild center-fit crop only
-            // where the source aspect ratio differs from the phone screen.
-            float scale = Math.max(w / bitmap.getWidth(), h / bitmap.getHeight());
+            // Fit the complete character inside the available screen bounds.
+            // The previous CENTER_CROP scale enlarged narrow portrait assets and
+            // cut off the head/body, especially on the hybrid-form image.
+            float scale = Math.min(w / bitmap.getWidth(), h / bitmap.getHeight()) * 0.96f;
             float dw = bitmap.getWidth() * scale;
             float dh = bitmap.getHeight() * scale;
             float left = (w - dw) * .5f;
