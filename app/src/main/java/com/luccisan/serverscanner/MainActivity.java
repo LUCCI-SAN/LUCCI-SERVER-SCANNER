@@ -1,451 +1,556 @@
 package com.luccisan.serverscanner;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.pm.PackageManager;
+import android.content.Intent;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.location.Location;
-import android.location.LocationListener;
-import android.location.LocationManager;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.Window;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+
 public class MainActivity extends Activity {
-    private static final int BG = 0xFF070B14;
-    private static final int PANEL = 0xFF111A2B;
-    private static final int BLUE = 0xFF287BFF;
-    private static final int SILVER = 0xFFD5DCE8;
-    private static final int MUTED = 0xFF9AA8BD;
-    private static final int LOCATION_REQUEST_CODE = 6210;
+    private static final int BG = 0xFF050A14;
+    private static final int PANEL = 0xD9162238;
+    private static final int BLUE = 0xFF318BFF;
+    private static final int CYAN = 0xFF71D5FF;
+    private static final int WHITE = 0xFFEAF2FF;
+    private static final int MUTED = 0xFF91A4BF;
     private static final int VPN_REQUEST_CODE = 8041;
+    private static final String PREFS = "lucci_ui";
+    private static final String KEY_REGION = "selected_region";
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private String selectedTab = "HOME";
+    private String selectedRegion = "frankfurt";
+    private boolean soundsEnabled = true;
+    private long connectedSince = 0L;
+    private LinearLayout content;
+    private LinearLayout nav;
+    private TextView statusValue;
+    private TextView regionValue;
+    private TextView serverCountValue;
+    private TextView connectionTimeValue;
+    private TextView latencyValue;
+    private TextView activationLabel;
+    private EnergyButton activationButton;
+    private ToneGenerator tones;
+    private AnimatedBackdrop backdrop;
+    private final Runnable refreshTask = new Runnable() {
+        @Override public void run() {
+            refreshLiveValues();
+            handler.postDelayed(this, 1000L);
+        }
+    };
 
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private TextView engineStatus;
-    private TextView locationStatus;
-    private TextView catalogStatus;
-    private Button toggleButton;
-    private Location latestLocation;
-    private ServerCatalogRepository.CatalogSnapshot catalogSnapshot;
-    private LocationManager locationManager;
-    private LocationListener pendingLocationListener;
-    private Runnable locationTimeout;
-
-    @Override
-    protected void onCreate(Bundle state) {
+    @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        Window window = getWindow();
-        window.setStatusBarColor(BG);
-        window.setNavigationBarColor(BG);
-        buildScreen();
-        restoreSavedLocation();
-        refreshEngineStatus();
-        refreshCatalog();
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+        selectedRegion = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString(KEY_REGION, "frankfurt");
+        soundsEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean("sounds_enabled", true);
+        showSplash();
     }
 
-    @Override
-    protected void onResume() {
+    @Override protected void onResume() {
         super.onResume();
-        restoreSavedLocation();
-        refreshEngineStatus();
+        handler.removeCallbacks(refreshTask);
+        handler.post(refreshTask);
     }
 
-    private void restoreSavedLocation() {
-        android.content.SharedPreferences prefs =
-                getSharedPreferences("lucci_local_location", MODE_PRIVATE);
-        if (!prefs.contains("latitude") || !prefs.contains("longitude")) {
-            renderLocationStatus();
-            return;
-        }
-        long capturedAt = prefs.getLong("captured_at", 0L);
-        if (capturedAt <= 0L || System.currentTimeMillis() - capturedAt > 7L * 24L * 60L * 60L * 1000L) {
-            locationStatus.setText("موقع محفوظ قديم؛ جارٍ تحديثه عند تشغيل LUCCI.");
-            return;
-        }
-        Location saved = new Location("lucci-local-cache");
-        saved.setLatitude(prefs.getFloat("latitude", 0f));
-        saved.setLongitude(prefs.getFloat("longitude", 0f));
-        saved.setTime(capturedAt);
-        latestLocation = saved;
-        renderLocationStatus();
+    @Override protected void onPause() {
+        handler.removeCallbacks(refreshTask);
+        super.onPause();
     }
 
-    @Override
-    protected void onDestroy() {
-        stopLocationUpdates();
+    @Override protected void onDestroy() {
+        if (tones != null) { tones.release(); tones = null; }
         super.onDestroy();
     }
 
-    private void buildScreen() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+    private void showSplash() {
+        FrameLayout splash = new FrameLayout(this);
+        splash.setBackgroundColor(BG);
+        AnimatedBackdrop glow = new AnimatedBackdrop(this);
+        splash.addView(glow, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout stack = new LinearLayout(this);
+        stack.setGravity(Gravity.CENTER);
+        stack.setOrientation(LinearLayout.VERTICAL);
+        ImageView lucci = new ImageView(this);
+        lucci.setImageResource(R.drawable.lucci_brand);
+        lucci.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        stack.addView(lucci, new LinearLayout.LayoutParams(dp(230), dp(230)));
+        TextView brand = label("LUCCI", 30, WHITE, true);
+        brand.setLetterSpacing(.22f);
+        stack.addView(brand);
+        TextView sub = label("SERVER SCANNER", 12, CYAN, true);
+        sub.setLetterSpacing(.24f);
+        stack.addView(sub);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -1);
+        splash.addView(stack, p);
+        setContentView(splash);
+        lucci.setAlpha(0f);
+        lucci.setScaleX(.94f);
+        lucci.setScaleY(.94f);
+        lucci.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(560)
+                .setInterpolator(new DecelerateInterpolator()).start();
+        handler.postDelayed(this::buildMainScreen, 720L);
+    }
+
+    private void buildMainScreen() {
+        FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(BG);
+        backdrop = new AnimatedBackdrop(this);
+        root.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout.LayoutParams shellParams = new FrameLayout.LayoutParams(-1, -1);
+        root.addView(shell, shellParams);
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(20), dp(12), dp(20), dp(8));
-        TextView brand = text("LUCCI", 23, SILVER, true);
-        brand.setLetterSpacing(.12f);
+        header.setPadding(dp(18), dp(10), dp(18), dp(8));
+        TextView brand = label("LUCCI", 22, WHITE, true);
+        brand.setLetterSpacing(.16f);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
-        header.addView(text("SERVER SCANNER", 10, BLUE, true));
-        root.addView(header, new LinearLayout.LayoutParams(-1, dp(52)));
+        TextView subtitle = label("SERVER SCANNER  /  CP0", 9, CYAN, true);
+        subtitle.setLetterSpacing(.12f);
+        header.addView(subtitle);
+        shell.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(16), dp(8), dp(16), dp(22));
-        scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        scroll.setClipToPadding(false);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(8), dp(16), dp(18));
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setPadding(dp(14), dp(14), dp(14), dp(16));
-        hero.setBackground(gradient(new int[]{0xFF102B5B, 0xFF111A2B, 0xFF080D18}));
-        ImageView artwork = new ImageView(this);
-        artwork.setImageResource(R.drawable.lucci_brand);
-        artwork.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        hero.addView(artwork, new LinearLayout.LayoutParams(-1, dp(250)));
-        TextView tagline = text("CP0  •  NETWORK INTELLIGENCE", 10, BLUE, true);
-        tagline.setLetterSpacing(.12f);
-        LinearLayout.LayoutParams tagParams = lp(-1, -2);
-        tagParams.topMargin = dp(12);
-        hero.addView(tagline, tagParams);
-        TextView title = text("LUCCI SERVER SCANNER", 20, SILVER, true);
-        LinearLayout.LayoutParams titleParams = lp(-1, -2);
-        titleParams.topMargin = dp(5);
-        hero.addView(title, titleParams);
-        TextView description = text("اكتشاف سيرفرات المباريات وتصنيف مناطقها تلقائياً.", 13, MUTED, false);
-        LinearLayout.LayoutParams descriptionParams = lp(-1, -2);
-        descriptionParams.topMargin = dp(6);
-        hero.addView(description, descriptionParams);
-        page.addView(hero);
+        nav = new LinearLayout(this);
+        nav.setGravity(Gravity.CENTER);
+        nav.setPadding(dp(6), dp(7), dp(6), dp(9));
+        nav.setBackground(rounded(0xF20A1221, 0xFF1C3555, 18));
+        LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(-1, dp(66));
+        navParams.setMargins(dp(12), dp(2), dp(12), dp(8));
+        shell.addView(nav, navParams);
 
-        LinearLayout status = card();
-        status.addView(text("حالة LUCCI", 15, SILVER, true));
-        engineStatus = text("جارٍ التحقق من حالة المحرك…", 12, BLUE, true);
-        LinearLayout.LayoutParams engineParams = lp(-1, -2);
-        engineParams.topMargin = dp(9);
-        status.addView(engineStatus, engineParams);
-
-        locationStatus = text("موقعك التقريبي: لم يتم تحديده بعد.", 12, MUTED, false);
-        LinearLayout.LayoutParams locationParams = lp(-1, -2);
-        locationParams.topMargin = dp(9);
-        status.addView(locationStatus, locationParams);
-
-        catalogStatus = text("قاعدة السيرفرات: جارٍ تحميل البيانات…", 12, MUTED, false);
-        LinearLayout.LayoutParams catalogParams = lp(-1, -2);
-        catalogParams.topMargin = dp(9);
-        status.addView(catalogStatus, catalogParams);
-        LinearLayout.LayoutParams statusParams = lp(-1, -2);
-        statusParams.topMargin = dp(14);
-        page.addView(status, statusParams);
-
-        toggleButton = button("تشغيل LUCCI", true);
-        LinearLayout.LayoutParams actionParams = lp(-1, 54);
-        actionParams.topMargin = dp(16);
-        page.addView(toggleButton, actionParams);
-        toggleButton.setOnClickListener(v -> toggleEngine());
-
-        Button diagnosticButton = button("نسخ التقرير التشخيصي", false);
-        LinearLayout.LayoutParams diagnosticParams = lp(-1, 46);
-        diagnosticParams.topMargin = dp(9);
-        page.addView(diagnosticButton, diagnosticParams);
-        diagnosticButton.setOnClickListener(v -> copyDiagnostics());
-
-        TextView footer = text(
-                "يعمل الاكتشاف في الخلفية. تُحفظ إحداثيات الموقع على الجهاز فقط. لن تُستبعد أي منطقة اعتماداً على اسم غير موثّق.",
-                10, MUTED, false);
-        LinearLayout.LayoutParams footerParams = lp(-1, -2);
-        footerParams.topMargin = dp(13);
-        page.addView(footer, footerParams);
-
+        renderPage();
         setContentView(root);
+        refreshLiveValues();
     }
 
-    private void copyDiagnostics() {
-        RelayDiagnostics.flush(this);
-        StringBuilder report = new StringBuilder();
-        report.append("LUCCI SERVER SCANNER - LOCATION DIAGNOSTICS\n");
-        report.append("time=").append(System.currentTimeMillis()).append('\n');
-        report.append("vpn_running=").append(ObservedEndpointStore.isRunning(this)).append('\n');
-        report.append("location_permission=")
-                .append(checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
-                        == PackageManager.PERMISSION_GRANTED).append('\n');
-        android.content.SharedPreferences location =
-                getSharedPreferences("lucci_local_location", MODE_PRIVATE);
-        report.append("saved_location=")
-                .append(location.contains("latitude") && location.contains("longitude")).append('\n');
-        if (location.contains("latitude") && location.contains("longitude")) {
-            report.append("captured_at=").append(location.getLong("captured_at", 0L)).append('\n');
-        }
-        report.append("events_newest_first=\n")
-                .append(RelayDiagnostics.getEvents(this).toString());
-        ClipboardManager clipboard =
-                (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        if (clipboard != null) {
-            clipboard.setPrimaryClip(ClipData.newPlainText("LUCCI diagnostics", report.toString()));
-            Toast.makeText(this, "تم نسخ التقرير التشخيصي؛ الصقه هنا.", Toast.LENGTH_LONG).show();
-        } else {
-            Toast.makeText(this, "تعذر الوصول إلى الحافظة.", Toast.LENGTH_LONG).show();
-        }
+    private void renderPage() {
+        if (content == null) return;
+        content.removeAllViews();
+        if ("HOME".equals(selectedTab)) renderHome();
+        else if ("REGIONS".equals(selectedTab)) renderRegions();
+        else if ("SERVERS".equals(selectedTab)) renderServers();
+        else renderInfo();
+        renderNavigation();
+    }
+
+    private void renderHome() {
+        LinearLayout hero = panel();
+        hero.setPadding(dp(14), dp(12), dp(14), dp(14));
+        TextView eyebrow = label("NETWORK INTELLIGENCE  /  01", 9, CYAN, true);
+        eyebrow.setLetterSpacing(.14f);
+        hero.addView(eyebrow);
+        ImageView portrait = new ImageView(this);
+        portrait.setImageResource(R.drawable.lucci_brand);
+        portrait.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams artParams = new LinearLayout.LayoutParams(-1, dp(180));
+        artParams.topMargin = dp(2);
+        hero.addView(portrait, artParams);
+        portrait.animate().translationY(-dp(4)).setDuration(2600).withEndAction(() ->
+                portrait.animate().translationY(0).setDuration(2600).start()).start();
+        TextView name = label("LUCCI SERVER SCANNER", 19, WHITE, true);
+        name.setLetterSpacing(.03f);
+        hero.addView(name);
+        TextView caption = label("MANUAL REGION CONTROL  •  PASSIVE DISCOVERY", 9, MUTED, true);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+        cp.topMargin = dp(5);
+        hero.addView(caption, cp);
+        content.addView(hero);
+
+        LinearLayout status = panel();
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+        sp.topMargin = dp(12);
+        content.addView(status, sp);
+        rowTitle(status, "SYSTEM STATUS", "LIVE");
+        statusValue = label("CHECKING ENGINE…", 13, CYAN, true);
+        LinearLayout.LayoutParams svp = new LinearLayout.LayoutParams(-1, -2);
+        svp.topMargin = dp(8);
+        status.addView(statusValue, svp);
+
+        activationButton = new EnergyButton(this);
+        activationButton.setOnClickListener(v -> { playTone(); toggleEngine(); });
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(172), dp(172));
+        ap.gravity = Gravity.CENTER_HORIZONTAL;
+        ap.topMargin = dp(15);
+        content.addView(activationButton, ap);
+        activationLabel = label("VPN ENGINE CONTROL", 9, MUTED, true);
+        activationLabel.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
+        alp.topMargin = dp(5);
+        content.addView(activationLabel, alp);
+
+        LinearLayout metrics = new LinearLayout(this);
+        metrics.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);
+        mp.topMargin = dp(13);
+        content.addView(metrics, mp);
+        metrics.addView(metric("SELECTED REGION", regionName(), 0), new LinearLayout.LayoutParams(0, dp(76), 1f));
+        metrics.addView(metric("SERVERS FOUND", discoveredCount(), 0), new LinearLayout.LayoutParams(0, dp(76), 1f));
+        LinearLayout metrics2 = new LinearLayout(this);
+        metrics2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams m2p = new LinearLayout.LayoutParams(-1, -2);
+        m2p.topMargin = dp(8);
+        content.addView(metrics2, m2p);
+        metrics2.addView(metric("CONNECTION TIME", "00:00", 1), new LinearLayout.LayoutParams(0, dp(76), 1f));
+        metrics2.addView(metric("LATENCY", "N/A", 2), new LinearLayout.LayoutParams(0, dp(76), 1f));
+        regionValue = null;
+        serverCountValue = null;
+        connectionTimeValue = null;
+        latencyValue = null;
+    }
+
+    private void renderRegions() {
+        TextView title = label("REGION SELECTOR", 19, WHITE, true);
+        content.addView(title);
+        addGap(content, 4);
+        content.addView(label("ZOOM THE HOLOGRAPHIC GLOBE AND SELECT A REGION", 9, MUTED, true));
+        GlobeView globe = new GlobeView(this);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, dp(270));
+        gp.topMargin = dp(12);
+        content.addView(globe, gp);
+        TextView selected = label("SELECTED  /  " + regionName().toUpperCase(), 12, CYAN, true);
+        selected.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams selp = new LinearLayout.LayoutParams(-1, dp(42));
+        selp.topMargin = dp(8);
+        content.addView(selected, selp);
+        content.addView(regionChoice("MIDDLE EAST & NORTH AFRICA", "FRANKFURT", "frankfurt"));
+        content.addView(regionChoice("EUROPE", "FRANKFURT", "frankfurt"));
+        content.addView(regionChoice("EAST ASIA", "TOKYO", "tokyo"));
+        content.addView(regionChoice("NORTH AMERICA", "OREGON", "oregon"));
+        TextView note = label("Region choice is saved locally. Routing enforcement is not enabled in this UI build.", 10, MUTED, false);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
+        np.topMargin = dp(10);
+        content.addView(note, np);
+    }
+
+    private View regionChoice(String area, String serverRegion, String id) {
+        LinearLayout item = panel();
+        item.setOrientation(LinearLayout.HORIZONTAL);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(12), dp(11), dp(12), dp(11));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(58));
+        p.topMargin = dp(7);
+        TextView left = label(area, 10, WHITE, true);
+        item.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView right = label(serverRegion + ("frankfurt".equals(selectedRegion) && "frankfurt".equals(id)
+                || selectedRegion.equals(id) ? "  ✓" : ""), 11, selectedRegion.equals(id) ? CYAN : MUTED, true);
+        item.addView(right);
+        item.setOnClickListener(v -> chooseRegion(id));
+        content.addView(item, p);
+        return item;
+    }
+
+    private void chooseRegion(String id) {
+        selectedRegion = id;
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_REGION, id).apply();
+        playTone();
+        renderPage();
+    }
+
+    private void renderServers() {
+        content.addView(label("DISCOVERED SERVERS", 19, WHITE, true));
+        addGap(content, 4);
+        content.addView(label("REGION  /  " + regionName().toUpperCase(), 10, CYAN, true));
+        LinearLayout summary = panel();
+        LinearLayout.LayoutParams sumP = new LinearLayout.LayoutParams(-1, -2);
+        sumP.topMargin = dp(12);
+        content.addView(summary, sumP);
+        rowTitle(summary, "OBSERVED ENDPOINTS", "LOCAL");
+        summary.addView(label(discoveredCount() + " discovered records", 18, WHITE, true));
+        summary.addView(label("Only observed records are shown. ACT identifiers are not hard-coded.", 10, MUTED, false));
+        LinearLayout details = panel();
+        LinearLayout.LayoutParams dp2 = new LinearLayout.LayoutParams(-1, -2);
+        dp2.topMargin = dp(10);
+        content.addView(details, dp2);
+        details.addView(label("MATCH SERVER PATTERN", 10, CYAN, true));
+        addGap(details, 6);
+        details.addView(label("obr-{region}-act-{number}.bounty-rush.com", 12, WHITE, true));
+        addGap(details, 8);
+        details.addView(label("Selected region: " + regionName(), 11, MUTED, false));
+        addGap(details, 5);
+        details.addView(label("Login, gateway and shared game services are not treated as match servers by this screen.", 10, MUTED, false));
+    }
+
+    private void renderInfo() {
+        content.addView(label("APPLICATION INFO", 19, WHITE, true));
+        addGap(content, 10);
+        LinearLayout info = panel();
+        content.addView(info);
+        infoRow(info, "APPLICATION", "LUCCI SERVER SCANNER");
+        infoRow(info, "VERSION", BuildConfig.VERSION_NAME);
+        infoRow(info, "SELECTED REGION", regionName());
+        infoRow(info, "DISCOVERED SERVERS", discoveredCount());
+        infoRow(info, "CONNECTION TIME", connectionDuration());
+        infoRow(info, "LAST ACTIVITY", "Passive discovery");
+        infoRow(info, "LATENCY", "N/A — no validated game RTT");
+        Button sound = actionButton("SOUND: " + (soundsEnabled ? "ON" : "OFF"));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(46));
+        bp.topMargin = dp(12);
+        info.addView(sound, bp);
+        sound.setOnClickListener(v -> {
+            soundsEnabled = !soundsEnabled;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("sounds_enabled", soundsEnabled).apply();
+            playTone();
+            renderPage();
+        });
+        Button diagnostic = actionButton("COPY DIAGNOSTIC REPORT");
+        LinearLayout.LayoutParams d = new LinearLayout.LayoutParams(-1, dp(46));
+        d.topMargin = dp(8);
+        info.addView(diagnostic, d);
+        diagnostic.setOnClickListener(v -> copyDiagnostics());
+    }
+
+    private void renderNavigation() {
+        nav.removeAllViews();
+        addNavItem("HOME", "⌂");
+        addNavItem("REGIONS", "◎");
+        addNavItem("SERVERS", "▤");
+        addNavItem("INFO", "ⓘ");
+    }
+
+    private void addNavItem(String tab, String glyph) {
+        LinearLayout item = new LinearLayout(this);
+        item.setGravity(Gravity.CENTER);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setPadding(dp(5), dp(3), dp(5), dp(2));
+        boolean active = selectedTab.equals(tab);
+        TextView icon = label(glyph, 20, active ? CYAN : MUTED, true);
+        icon.setGravity(Gravity.CENTER);
+        item.addView(icon);
+        TextView text = label(tab, 8, active ? WHITE : MUTED, true);
+        text.setLetterSpacing(.08f);
+        item.addView(text);
+        nav.addView(item, new LinearLayout.LayoutParams(0, -1, 1f));
+        item.setOnClickListener(v -> {
+            selectedTab = tab;
+            playTone();
+            renderPage();
+        });
     }
 
     private void toggleEngine() {
         if (ObservedEndpointStore.isRunning(this)) {
-            Intent stop = new Intent(this, DnsMonitorVpnService.class)
-                    .setAction(DnsMonitorVpnService.ACTION_STOP);
+            Intent stop = new Intent(this, DnsMonitorVpnService.class).setAction(DnsMonitorVpnService.ACTION_STOP);
             try {
                 startService(stop);
-                engineStatus.setText("جارٍ إيقاف LUCCI…");
-                toggleButton.setEnabled(false);
-                mainHandler.postDelayed(() -> {
-                    toggleButton.setEnabled(true);
-                    refreshEngineStatus();
-                }, 900);
-            } catch (Exception error) {
-                engineStatus.setText("تعذر إيقاف المحرك. افتح إشعار LUCCI للتحقق.");
-                toggleButton.setEnabled(true);
+                Toast.makeText(this, "Stopping LUCCI…", Toast.LENGTH_SHORT).show();
+                handler.postDelayed(this::refreshLiveValues, 700L);
+            } catch (Exception e) {
+                Toast.makeText(this, "Unable to stop the VPN service.", Toast.LENGTH_LONG).show();
             }
             return;
         }
-
-        if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(
-                    new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION},
-                    LOCATION_REQUEST_CODE);
-        } else {
-            beginStartFlow();
-        }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == LOCATION_REQUEST_CODE) {
-            if (grantResults.length > 0
-                    && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                requestApproximateLocation();
-            } else {
-                locationStatus.setText("لم تُمنح صلاحية الموقع؛ سيعمل الاكتشاف دون ترتيب المناطق جغرافياً.");
-            }
-            requestVpnPermission();
-        }
-    }
-
-    private void beginStartFlow() {
-        requestApproximateLocation();
-        requestVpnPermission();
-    }
-
-    private void requestVpnPermission() {
         Intent prepare = VpnService.prepare(this);
-        if (prepare != null) {
-            startActivityForResult(prepare, VPN_REQUEST_CODE);
-        } else {
-            startVpnEngine();
-        }
+        if (prepare != null) startActivityForResult(prepare, VPN_REQUEST_CODE);
+        else startVpnEngine();
     }
 
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == VPN_REQUEST_CODE) {
-            if (resultCode == RESULT_OK) {
-                startVpnEngine();
-            } else {
-                engineStatus.setText("لم تتم الموافقة على اتصال VPN؛ لم يبدأ LUCCI.");
-            }
+            if (resultCode == RESULT_OK) startVpnEngine();
+            else Toast.makeText(this, "VPN permission was not granted.", Toast.LENGTH_LONG).show();
         }
     }
 
     private void startVpnEngine() {
-        Intent service = new Intent(this, DnsMonitorVpnService.class)
-                .setAction(DnsMonitorVpnService.ACTION_START);
+        Intent service = new Intent(this, DnsMonitorVpnService.class).setAction(DnsMonitorVpnService.ACTION_START);
         try {
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
-            else startService(service);
-            engineStatus.setText("تم إرسال أمر التشغيل؛ جارٍ تهيئة المحرك…");
-            toggleButton.setEnabled(false);
-            mainHandler.postDelayed(() -> {
-                toggleButton.setEnabled(true);
-                refreshEngineStatus();
-            }, 1400);
-        } catch (Exception error) {
-            engineStatus.setText("تعذر تشغيل المحرك: " + error.getClass().getSimpleName());
-            toggleButton.setEnabled(true);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service); else startService(service);
+            connectedSince = System.currentTimeMillis();
+            Toast.makeText(this, "LUCCI activation requested.", Toast.LENGTH_SHORT).show();
+            handler.postDelayed(this::refreshLiveValues, 1200L);
+        } catch (Exception e) {
+            Toast.makeText(this, "Unable to start LUCCI: " + e.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
         }
     }
 
-    private void refreshEngineStatus() {
+    private void refreshLiveValues() {
+        if (isFinishing() || isDestroyed()) return;
         boolean running = ObservedEndpointStore.isRunning(this);
-        engineStatus.setText(running
-                ? "● LUCCI يعمل — اكتشاف الاتصالات نشط"
-                : "○ LUCCI متوقف");
-        engineStatus.setTextColor(running ? 0xFF8FC6A0 : MUTED);
-        if (toggleButton != null) {
-            toggleButton.setText(running ? "إيقاف LUCCI" : "تشغيل LUCCI");
-            toggleButton.setBackground(shape(running ? 0xFF3A2028 : 0xFF123A79,
-                    running ? 0xFF8C4653 : BLUE, 16));
+        if (statusValue != null) {
+            statusValue.setText(running ? "● SYSTEM ACTIVE  /  DISCOVERY RUNNING" : "○ SYSTEM STANDBY");
+            statusValue.setTextColor(running ? 0xFF83E0B0 : MUTED);
+        }
+        if (activationButton != null) activationButton.setActive(running);
+        if (activationLabel != null) activationLabel.setText(running ? "TAP TO DEACTIVATE" : "TAP TO ACTIVATE");
+        if (running && connectedSince == 0L) connectedSince = System.currentTimeMillis();
+        if (!running) connectedSince = 0L;
+        if (content != null && "HOME".equals(selectedTab)) {
+            // Rebuild only the small dashboard metrics when returning from a tab.
+            TextView region = findMetricValue("SELECTED REGION");
+            TextView servers = findMetricValue("SERVERS FOUND");
+            TextView time = findMetricValue("CONNECTION TIME");
+            TextView latency = findMetricValue("LATENCY");
+            if (region != null) region.setText(regionName());
+            if (servers != null) servers.setText(discoveredCount());
+            if (time != null) time.setText(connectionDuration());
+            if (latency != null) latency.setText("N/A");
         }
     }
 
-    private void refreshCatalog() {
-        ServerCatalogRepository.sync(this, (snapshot, source, detail) -> {
-            if (isFinishing() || isDestroyed()) return;
-            if (snapshot != null) {
-                catalogSnapshot = snapshot;
-                String sourceLabel = "online".equals(source) ? "متصل" : "نسخة محفوظة";
-                int discoveries = ServerDiscoveryStore.snapshot(MainActivity.this).length();
-                catalogStatus.setText("قاعدة السيرفرات: " + sourceLabel
-                        + " • إصدار " + snapshot.revision
-                        + " • " + snapshot.serverCount + " نطاقات"
-                        + " • " + snapshot.verifiedRegionCount + " مناطق موثقة"
-                        + " • " + discoveries + " اكتشافات محلية");
-                catalogStatus.setTextColor(snapshot.verifiedRegionCount > 0
-                        ? 0xFF8FC6A0 : MUTED);
-                renderLocationStatus();
-            } else {
-                catalogStatus.setText("قاعدة السيرفرات غير متاحة حالياً؛ سيستمر الاكتشاف المحلي.");
-                catalogStatus.setTextColor(MUTED);
-            }
-        });
-    }
-
-    private void requestApproximateLocation() {
-        if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) return;
-        locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
-        if (locationManager == null) {
-            locationStatus.setText("خدمة الموقع غير متاحة على الجهاز.");
-            return;
-        }
-
-        Location best = null;
-        String[] providers = new String[]{
-                LocationManager.NETWORK_PROVIDER,
-                LocationManager.PASSIVE_PROVIDER,
-                LocationManager.GPS_PROVIDER
-        };
-        for (String provider : providers) {
-            try {
-                if (!locationManager.isProviderEnabled(provider)) continue;
-                Location candidate = locationManager.getLastKnownLocation(provider);
-                if (candidate != null && (best == null || candidate.getTime() > best.getTime())) {
-                    best = candidate;
+    private TextView findMetricValue(String title) {
+        if (content == null) return null;
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
+            if (!(child instanceof LinearLayout)) continue;
+            LinearLayout row = (LinearLayout) child;
+            for (int j = 0; j < row.getChildCount(); j++) {
+                View cell = row.getChildAt(j);
+                if (!(cell instanceof LinearLayout)) continue;
+                LinearLayout box = (LinearLayout) cell;
+                if (box.getChildCount() >= 2 && box.getChildAt(0) instanceof TextView
+                        && title.equals(((TextView) box.getChildAt(0)).getText().toString())) {
+                    return (TextView) box.getChildAt(1);
                 }
-            } catch (SecurityException | IllegalArgumentException ignored) { }
+            }
         }
-        if (best != null && System.currentTimeMillis() - best.getTime() < 24L * 60L * 60L * 1000L) {
-            acceptLocation(best);
-            return;
-        }
+        return null;
+    }
 
-        locationStatus.setText("جارٍ الحصول على موقع تقريبي من Android…");
+    private String discoveredCount() {
         try {
-            pendingLocationListener = new LocationListener() {
-                @Override
-                public void onLocationChanged(Location location) {
-                    acceptLocation(location);
-                    stopLocationUpdates();
-                }
-                @Override public void onProviderEnabled(String provider) { }
-                @Override public void onProviderDisabled(String provider) { }
-                @Override public void onStatusChanged(String provider, int status, android.os.Bundle extras) { }
-            };
-            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                locationManager.requestSingleUpdate(LocationManager.NETWORK_PROVIDER,
-                        pendingLocationListener, Looper.getMainLooper());
-                locationTimeout = () -> {
-                    stopLocationUpdates();
-                    if (latestLocation == null) {
-                        locationStatus.setText("تعذر الحصول على موقع حديث؛ سيعمل الاكتشاف دون ترتيب المناطق.");
-                    }
-                };
-                mainHandler.postDelayed(locationTimeout, 12000);
-            } else {
-                locationStatus.setText("فعّل خدمة الموقع للحصول على ترتيب جغرافي للمناطق.");
-            }
-        } catch (SecurityException | IllegalArgumentException error) {
-            locationStatus.setText("تعذر الحصول على الموقع؛ سيعمل الاكتشاف دون ترتيب المناطق.");
-            stopLocationUpdates();
+            JSONArray data = ServerDiscoveryStore.snapshot(this);
+            return String.valueOf(data == null ? 0 : data.length());
+        } catch (Exception e) { return "0"; }
+    }
+
+    private String regionName() {
+        if ("tokyo".equals(selectedRegion)) return "Tokyo";
+        if ("oregon".equals(selectedRegion)) return "Oregon";
+        return "Frankfurt";
+    }
+
+    private String connectionDuration() {
+        if (!ObservedEndpointStore.isRunning(this) || connectedSince == 0L) return "00:00";
+        long seconds = Math.max(0L, (System.currentTimeMillis() - connectedSince) / 1000L);
+        return String.format(java.util.Locale.US, "%02d:%02d", seconds / 60L, seconds % 60L);
+    }
+
+    private void copyDiagnostics() {
+        RelayDiagnostics.flush(this);
+        String report = "LUCCI SERVER SCANNER\n"
+                + "time=" + System.currentTimeMillis() + "\n"
+                + "vpn_running=" + ObservedEndpointStore.isRunning(this) + "\n"
+                + "selected_region=" + selectedRegion + "\n"
+                + "discovered_records=" + discoveredCount() + "\n"
+                + "events_newest_first=\n" + RelayDiagnostics.getEvents(this).toString();
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("LUCCI diagnostics", report));
+            Toast.makeText(this, "Diagnostic report copied.", Toast.LENGTH_LONG).show();
         }
     }
 
-    private void acceptLocation(Location location) {
-        if (location == null) return;
-        latestLocation = new Location(location);
-        getSharedPreferences("lucci_local_location", MODE_PRIVATE).edit()
-                .putFloat("latitude", (float) location.getLatitude())
-                .putFloat("longitude", (float) location.getLongitude())
-                .putLong("captured_at", location.getTime())
-                .apply();
-        renderLocationStatus();
+    private void playTone() {
+        if (!soundsEnabled) return;
+        try {
+            if (tones == null) tones = new ToneGenerator(AudioManager.STREAM_SYSTEM, 30);
+            tones.startTone(ToneGenerator.TONE_PROP_BEEP, 65);
+        } catch (Exception ignored) { }
     }
 
-    private void renderLocationStatus() {
-        if (locationStatus == null) return;
-        if (latestLocation == null) {
-            locationStatus.setText("موقعك التقريبي: لم يتوفر موقع حديث بعد.");
-            return;
-        }
-        String nearest = catalogSnapshot == null
-                ? "قاعدة المناطق لم تكتمل بعد"
-                : catalogSnapshot.nearestVerifiedRegion(
-                        latestLocation.getLatitude(), latestLocation.getLongitude());
-        locationStatus.setText("تم تحديد موقع تقريبي على الجهاز. " + nearest);
+    private LinearLayout panel() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(13), dp(12), dp(13), dp(12));
+        box.setBackground(rounded(PANEL, 0x663D76B5, 17));
+        return box;
     }
 
-    private void stopLocationUpdates() {
-        if (locationManager != null && pendingLocationListener != null) {
-            try { locationManager.removeUpdates(pendingLocationListener); }
-            catch (SecurityException ignored) { }
-        }
-        pendingLocationListener = null;
-        if (locationTimeout != null) {
-            mainHandler.removeCallbacks(locationTimeout);
-            locationTimeout = null;
-        }
+    private LinearLayout metric(String title, String value, int index) {
+        LinearLayout box = panel();
+        box.setPadding(dp(10), dp(9), dp(8), dp(9));
+        TextView t = label(title, 8, MUTED, true);
+        t.setLetterSpacing(.04f);
+        box.addView(t);
+        TextView v = label(value, 14, index == 2 ? CYAN : WHITE, true);
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
+        vp.topMargin = dp(7);
+        box.addView(v, vp);
+        return box;
     }
 
-    private LinearLayout card() {
-        LinearLayout view = new LinearLayout(this);
-        view.setOrientation(LinearLayout.VERTICAL);
-        view.setPadding(dp(14), dp(14), dp(14), dp(14));
-        view.setBackground(shape(PANEL, 0xFF263B5B, 16));
-        return view;
+    private void rowTitle(LinearLayout parent, String left, String right) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView a = label(left, 9, MUTED, true);
+        row.addView(a, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(label(right, 8, CYAN, true));
+        parent.addView(row);
     }
 
-    private Button button(String label, boolean primary) {
+    private void infoRow(LinearLayout parent, String key, String value) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(8), 0, dp(8));
+        TextView k = label(key, 9, MUTED, true);
+        row.addView(k, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(label(value, 10, WHITE, true));
+        parent.addView(row);
+        View line = new View(this);
+        line.setBackgroundColor(0x333B638A);
+        parent.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+    }
+
+    private Button actionButton(String text) {
         Button button = new Button(this);
-        button.setText(label);
+        button.setText(text);
+        button.setTextColor(WHITE);
+        button.setTextSize(10);
         button.setAllCaps(false);
-        button.setTextSize(14);
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        button.setTextColor(SILVER);
-        button.setBackground(shape(primary ? 0xFF123A79 : 0xFF151D2C,
-                primary ? BLUE : 0xFF34445E, 16));
+        button.setBackground(rounded(0xFF102A4D, BLUE, 13));
         return button;
     }
 
-    private TextView text(String value, int size, int color, boolean bold) {
+    private TextView label(String text, int size, int color, boolean bold) {
         TextView view = new TextView(this);
-        view.setText(value);
+        view.setText(text);
         view.setTextSize(size);
         view.setTextColor(color);
         view.setGravity(Gravity.CENTER_VERTICAL);
@@ -453,28 +558,170 @@ public class MainActivity extends Activity {
         return view;
     }
 
-    private GradientDrawable shape(int color, int stroke, int radiusDp) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(dp(radiusDp));
-        drawable.setStroke(dp(1), stroke);
-        return drawable;
+    private void addGap(LinearLayout parent, int dp) {
+        parent.addView(new View(this), new LinearLayout.LayoutParams(1, this.dp(dp)));
     }
 
-    private GradientDrawable gradient(int[] colors) {
-        GradientDrawable drawable = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR, colors);
-        drawable.setCornerRadius(dp(20));
-        drawable.setStroke(dp(1), 0xFF244B82);
-        return drawable;
-    }
-
-    private LinearLayout.LayoutParams lp(int width, int height) {
-        return new LinearLayout.LayoutParams(width < 0 ? width : dp(width),
-                height < 0 ? height : dp(height));
+    private GradientDrawable rounded(int color, int stroke, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        d.setStroke(dp(1), stroke);
+        return d;
     }
 
     private int dp(float value) {
-        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+        return (int) (value * getResources().getDisplayMetrics().density + .5f);
+    }
+
+    private final class AnimatedBackdrop extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private long started = System.currentTimeMillis();
+        AnimatedBackdrop(Activity context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            paint.setShader(new RadialGradient(w * .72f, h * .18f, Math.max(w, h) * .72f,
+                    new int[]{0x222A83FF, 0x110A2D5B, BG}, null, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(null);
+            float phase = ((System.currentTimeMillis() - started) % 12000L) / 12000f;
+            for (int i = 0; i < 13; i++) {
+                float x = (i * 83f + phase * 18f) % Math.max(1f, w);
+                float y = (i * 137f + (float)Math.sin(phase * 6.28f + i) * 5f) % Math.max(1f, h);
+                paint.setColor(i % 3 == 0 ? 0x4478C9FF : 0x225C9DDF);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(x, y, i % 4 == 0 ? dp(1.5f) : dp(1f), paint);
+            }
+            postInvalidateDelayed(900L);
+        }
+    }
+
+    private final class EnergyButton extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean active;
+        EnergyButton(Activity context) { super(context); setClickable(true); }
+        void setActive(boolean value) { if (active != value) { active = value; invalidate(); } }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth()/2f, cy = getHeight()/2f;
+            float r = Math.min(cx, cy) - dp(7);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(2));
+            paint.setColor(active ? 0xFF5FE0B0 : BLUE);
+            canvas.drawCircle(cx, cy, r, paint);
+            paint.setStrokeWidth(dp(1));
+            paint.setColor(0x6675C7FF);
+            canvas.drawCircle(cx, cy, r - dp(9), paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new RadialGradient(cx, cy, r,
+                    new int[]{0xFF1D5CA0, 0xFF102B50, 0xFF091629}, null, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, r - dp(13), paint);
+            paint.setShader(null);
+            paint.setColor(WHITE);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            paint.setTextSize(dp(25));
+            canvas.drawText("⏻", cx, cy + dp(5), paint);
+            paint.setTextSize(dp(10));
+            canvas.drawText(active ? "DEACTIVATE" : "ACTIVATE", cx, cy + dp(31), paint);
+        }
+    }
+
+    private final class GlobeView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final ScaleGestureDetector scaleDetector;
+        private float scale = 1f;
+        private float downX, downY;
+        private boolean moved;
+        GlobeView(Activity context) {
+            super(context);
+            scaleDetector = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScale(ScaleGestureDetector detector) {
+                    scale = Math.max(1f, Math.min(2.5f, scale * detector.getScaleFactor()));
+                    invalidate();
+                    return true;
+                }
+            });
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth()/2f, cy = getHeight()/2f;
+            float radius = Math.min(getWidth(), getHeight()) * .40f * scale;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new RadialGradient(cx, cy, radius,
+                    new int[]{0xFF102B4D, 0xFF07162C, 0xFF050D1B}, null, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, radius, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1));
+            paint.setColor(0xFF2868A8);
+            canvas.drawCircle(cx, cy, radius, paint);
+            paint.setColor(0x5546B7FF);
+            canvas.drawOval(cx-radius*.42f, cy-radius, cx+radius*.42f, cy+radius, paint);
+            canvas.drawOval(cx-radius*.76f, cy-radius, cx+radius*.76f, cy+radius, paint);
+            canvas.drawOval(cx-radius, cy-radius*.35f, cx+radius, cy+radius*.35f, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0x6644A8E8);
+            Path land = new Path();
+            land.moveTo(cx-radius*.72f, cy-radius*.25f);
+            land.lineTo(cx-radius*.52f, cy-radius*.52f);
+            land.lineTo(cx-radius*.24f, cy-radius*.46f);
+            land.lineTo(cx-radius*.12f, cy-radius*.18f);
+            land.lineTo(cx-radius*.33f, cy+radius*.02f);
+            land.lineTo(cx-radius*.42f, cy+radius*.38f);
+            land.lineTo(cx-radius*.62f, cy+radius*.22f);
+            land.close();
+            canvas.drawPath(land, paint);
+            Path asia = new Path();
+            asia.moveTo(cx+radius*.02f, cy-radius*.48f);
+            asia.lineTo(cx+radius*.46f, cy-radius*.53f);
+            asia.lineTo(cx+radius*.72f, cy-radius*.24f);
+            asia.lineTo(cx+radius*.57f, cy+radius*.04f);
+            asia.lineTo(cx+radius*.24f, cy+radius*.12f);
+            asia.lineTo(cx+radius*.08f, cy-radius*.10f);
+            asia.close();
+            canvas.drawPath(asia, paint);
+            drawMarker(canvas, cx-radius*.08f, cy-radius*.04f, "FRA", "frankfurt".equals(selectedRegion));
+            drawMarker(canvas, cx+radius*.62f, cy-radius*.08f, "TYO", "tokyo".equals(selectedRegion));
+            drawMarker(canvas, cx-radius*.58f, cy-radius*.16f, "OR", "oregon".equals(selectedRegion));
+            paint.setColor(CYAN);
+            paint.setTextSize(dp(9));
+            paint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText("PINCH TO ZOOM  •  TAP A REGION", cx, getHeight()-dp(9), paint);
+        }
+        private void drawMarker(Canvas c, float x, float y, String text, boolean active) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(active ? 0xFF71D5FF : 0xFF318BFF);
+            c.drawCircle(x, y, dp(active ? 6 : 4), paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1));
+            paint.setColor(0x8871D5FF);
+            c.drawCircle(x, y, dp(active ? 11 : 8), paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextSize(dp(8));
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setColor(WHITE);
+            c.drawText(text, x, y-dp(13), paint);
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            scaleDetector.onTouchEvent(event);
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                downX = event.getX(); downY = event.getY(); moved = false; return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_MOVE) {
+                if (Math.abs(event.getX()-downX) > dp(8) || Math.abs(event.getY()-downY) > dp(8)) moved = true;
+                return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_UP && !moved && !scaleDetector.isInProgress()) {
+                float x = event.getX()/Math.max(1f,getWidth());
+                if (x < .38f) chooseRegion("oregon");
+                else if (x > .66f) chooseRegion("tokyo");
+                else chooseRegion("frankfurt");
+                return true;
+            }
+            return true;
+        }
     }
 }
