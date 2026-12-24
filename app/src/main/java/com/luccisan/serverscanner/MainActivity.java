@@ -110,43 +110,63 @@ public class MainActivity extends Activity {
     private void showSplash() {
         FrameLayout splash = new FrameLayout(this);
         splash.setBackgroundColor(BG);
-        LucciBackdrop glow = new LucciBackdrop(this);
-        glow.setSplashMode(true);
-        splash.addView(glow, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout stack = new LinearLayout(this);
-        stack.setGravity(Gravity.CENTER);
-        stack.setOrientation(LinearLayout.VERTICAL);
-        TextView brand = label("LUCCI", 34, WHITE, true);
-        brand.setLetterSpacing(.24f);
-        stack.addView(brand);
-        TextView sub = label("SERVER SCANNER", 13, CYAN, true);
-        sub.setLetterSpacing(.28f);
-        stack.addView(sub);
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -1);
-        splash.addView(stack, p);
-        setContentView(splash);
-        stack.setAlpha(0f);
-        stack.setScaleX(.96f);
-        stack.setScaleY(.96f);
-        stack.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(650)
+
+        LucciBackdrop atmosphere = new LucciBackdrop(this);
+        atmosphere.setSplashMode(true);
+        splash.addView(atmosphere, new FrameLayout.LayoutParams(-1, -1));
+
+        ImageView portrait = new ImageView(this);
+        portrait.setImageResource(R.drawable.lucci_portrait_art);
+        portrait.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        portrait.setAdjustViewBounds(true);
+        FrameLayout.LayoutParams portraitParams =
+                new FrameLayout.LayoutParams(dp(330), dp(470), Gravity.CENTER);
+        portraitParams.topMargin = dp(18);
+        splash.addView(portrait, portraitParams);
+        portrait.setAlpha(0f);
+        portrait.setScaleX(.97f);
+        portrait.setScaleY(.97f);
+        portrait.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(850L)
                 .setInterpolator(new DecelerateInterpolator()).start();
-        ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+
+        LinearLayout brandStack = new LinearLayout(this);
+        brandStack.setOrientation(LinearLayout.VERTICAL);
+        brandStack.setGravity(Gravity.CENTER);
+        TextView brand = label("LUCCI", 34, WHITE, true);
+        brand.setLetterSpacing(.22f);
+        brandStack.addView(brand);
+        TextView sub = label("SERVER SCANNER", 12, GOLD, true);
+        sub.setLetterSpacing(.25f);
+        brandStack.addView(sub);
+        FrameLayout.LayoutParams brandParams =
+                new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        brandParams.topMargin = dp(34);
+        splash.addView(brandStack, brandParams);
+
+        ProgressBar progress = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setProgress(0);
         progress.setIndeterminate(false);
-        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(CYAN));
-        progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x554B6B8C));
-        FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(dp(190), dp(3), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        progressParams.bottomMargin = dp(54);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(GOLD));
+        progress.setProgressBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(0x554B5B70));
+        FrameLayout.LayoutParams progressParams =
+                new FrameLayout.LayoutParams(dp(184), dp(3),
+                        Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        progressParams.bottomMargin = dp(48);
         splash.addView(progress, progressParams);
-        android.animation.ValueAnimator loading = android.animation.ValueAnimator.ofInt(0, 100);
+
+        android.animation.ValueAnimator loading =
+                android.animation.ValueAnimator.ofInt(0, 100);
         loading.setDuration(3000L);
-        loading.addUpdateListener(a -> progress.setProgress((Integer)a.getAnimatedValue()));
+        loading.addUpdateListener(a -> progress.setProgress((Integer) a.getAnimatedValue()));
         loading.start();
+        setContentView(splash);
         handler.postDelayed(this::buildMainScreen, 3000L);
     }
 
-    private void buildMainScreen() {
+        private void buildMainScreen() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(BG);
         backdrop = new LucciBackdrop(this);
@@ -154,35 +174,40 @@ public class MainActivity extends Activity {
 
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout.LayoutParams shellParams = new FrameLayout.LayoutParams(-1, -1);
-        root.addView(shell, shellParams);
+        root.addView(shell, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(18), dp(10), dp(18), dp(8));
-        TextView brand = label("LUCCI", 22, WHITE, true);
-        brand.setLetterSpacing(.16f);
+        header.setPadding(dp(19), dp(8), dp(19), dp(7));
+        TextView brand = label("LUCCI", 23, WHITE, true);
+        brand.setLetterSpacing(.18f);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView subtitle = label("SERVER SCANNER  /  CP0", 9, CYAN, true);
-        subtitle.setLetterSpacing(.12f);
+        TextView subtitle = label("CP0  /  SERVER SCANNER", 9, GOLD, true);
+        subtitle.setLetterSpacing(.10f);
         header.addView(subtitle);
-        shell.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
+        shell.addView(header, new LinearLayout.LayoutParams(-1, dp(52)));
+
+        View headerRule = new View(this);
+        headerRule.setBackgroundColor(0x332F4A64);
+        shell.addView(headerRule, new LinearLayout.LayoutParams(-1, dp(1)));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
+        scroll.setVerticalScrollBarEnabled(false);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(8), dp(16), dp(18));
+        content.setPadding(dp(16), dp(13), dp(16), dp(20));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         nav = new LinearLayout(this);
         nav.setGravity(Gravity.CENTER);
-        nav.setPadding(dp(6), dp(7), dp(6), dp(9));
-        nav.setBackground(rounded(0xF20A1221, 0xFF1C3555, 18));
-        LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(-1, dp(66));
-        navParams.setMargins(dp(12), dp(2), dp(12), dp(8));
+        nav.setPadding(dp(7), dp(6), dp(7), dp(6));
+        nav.setBackground(rounded(0xF20A111D, 0xFF263A51, 19));
+        LinearLayout.LayoutParams navParams =
+                new LinearLayout.LayoutParams(-1, dp(68));
+        navParams.setMargins(dp(13), dp(4), dp(13), dp(9));
         shell.addView(nav, navParams);
 
         renderPage();
@@ -190,7 +215,7 @@ public class MainActivity extends Activity {
         refreshLiveValues();
     }
 
-    private void renderPage() {
+        private void renderPage() {
         if (content == null) return;
         content.removeAllViews();
         if ("HOME".equals(selectedTab)) renderHome();
