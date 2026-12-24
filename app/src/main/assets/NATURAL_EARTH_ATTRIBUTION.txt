@@ -1,0 +1,4 @@
+Country boundaries are derived from Natural Earth 1:110m Admin-0 Countries.
+Source dataset: https://github.com/datasets/geo-countries
+Natural Earth data is public domain under its terms of use. The dataset is distributed under ODC-PDDL-1.0.
+This dataset uses de facto boundaries and may not reflect every country's official claims. Small countries and territories may be omitted at 1:110m resolution.
