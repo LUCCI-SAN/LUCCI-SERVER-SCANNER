@@ -70,9 +70,7 @@ public class MainActivity extends Activity {
     private EnergyButton activationButton;
     private ToneGenerator tones;
     private LucciBackdrop backdrop;
-    private ImageView lucciHero;
     private TextView lucciFormLabel;
-    private boolean lastHeroActive;
     private final Runnable refreshTask = new Runnable() {
         @Override public void run() {
             refreshLiveValues();
@@ -117,7 +115,7 @@ public class MainActivity extends Activity {
         splash.addView(atmosphere, new FrameLayout.LayoutParams(-1, -1));
 
         ImageView portrait = new ImageView(this);
-        portrait.setImageResource(R.drawable.lucci_portrait_art);
+        portrait.setImageResource(R.drawable.lucci_human_full);
         portrait.setScaleType(ImageView.ScaleType.FIT_CENTER);
         portrait.setAdjustViewBounds(true);
         FrameLayout.LayoutParams portraitParams =
@@ -219,7 +217,6 @@ public class MainActivity extends Activity {
         private void renderPage() {
         if (content == null) return;
         content.removeAllViews();
-        lucciHero = null;
         lucciFormLabel = null;
         activationButton = null;
         statusValue = null;
@@ -253,39 +250,29 @@ public class MainActivity extends Activity {
         statusValueParams.topMargin = dp(6);
         status.addView(statusValue, statusValueParams);
 
+        // Keep the former hero area as a transparent spacer. Lucci is now drawn
+        // once in the full-screen backdrop so neither form is trapped in a card.
         FrameLayout hero = new FrameLayout(this);
-        hero.setBackground(rounded(0xF2070D17, 0x66465B73, 21));
+        hero.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= 21) {
-            hero.setClipToOutline(true);
-            hero.setElevation(dp(2));
+            hero.setClipToOutline(false);
+            hero.setElevation(0f);
         }
         LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, dp(264));
         heroParams.topMargin = dp(12);
         content.addView(hero, heroParams);
 
-        ImageView artwork = new ImageView(this);
-        artwork.setImageResource(running
-                ? R.drawable.lucci_hybrid_active
-                : R.drawable.lucci_portrait_art);
-        artwork.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        artwork.setAdjustViewBounds(false);
-        artwork.setPadding(dp(5), dp(5), dp(5), dp(5));
-        FrameLayout.LayoutParams artworkParams =
-                new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER);
-        hero.addView(artwork, artworkParams);
-        lucciHero = artwork;
-        lastHeroActive = running;
-
         TextView formBadge = label(running ? "LEOPARD FORM  /  ONLINE" : "HUMAN FORM  /  STANDBY",
                 9, running ? 0xFF8CE8C2 : GOLD, true);
         formBadge.setGravity(Gravity.CENTER);
         formBadge.setPadding(dp(11), dp(6), dp(11), dp(6));
-        formBadge.setBackground(rounded(0xE90A111D, 0x664D6279, 20));
+        formBadge.setBackground(rounded(0xD90A111D, 0x664D6279, 20));
         FrameLayout.LayoutParams badgeParams =
                 new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         badgeParams.topMargin = dp(10);
         hero.addView(formBadge, badgeParams);
         lucciFormLabel = formBadge;
+        if (backdrop != null) backdrop.setActive(running);
 
         activationButton = new EnergyButton(this);
         activationButton.setActive(running);
@@ -596,12 +583,6 @@ public class MainActivity extends Activity {
         }
         if (activationButton != null) activationButton.setActive(running);
         if (backdrop != null) backdrop.setActive(running);
-        if (lucciHero != null && lastHeroActive != running) {
-            lastHeroActive = running;
-            lucciHero.setImageResource(running
-                    ? R.drawable.lucci_hybrid_active
-                    : R.drawable.lucci_portrait_art);
-        }
         if (activationLabel != null) activationLabel.setText(running ? "TAP TO DEACTIVATE" : "TAP TO ACTIVATE");
         if (lucciFormLabel != null) {
             lucciFormLabel.setText(running ? "LEOPARD FORM  /  ONLINE" : "HUMAN FORM  /  STANDBY");
@@ -794,14 +775,20 @@ public class MainActivity extends Activity {
     }
 
     private final class LucciBackdrop extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final long started = System.currentTimeMillis();
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Bitmap human;
+        private final Bitmap hybrid;
         private boolean active;
         private boolean splashMode;
 
         LucciBackdrop(Activity context) {
             super(context);
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inScaled = false;
+            human = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_human_full, options);
+            hybrid = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_hybrid_full, options);
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            setWillNotDraw(false);
         }
 
         void setActive(boolean value) {
@@ -820,29 +807,39 @@ public class MainActivity extends Activity {
             super.onDraw(canvas);
             float w = getWidth();
             float h = getHeight();
-            int glow = active ? 0x263C9F91 : 0x263A78A8;
-            paint.setShader(new LinearGradient(0f, 0f, w * .85f, h,
-                    new int[]{0xFF080D16, glow, 0xFF050912},
-                    new float[]{0f, .48f, 1f}, Shader.TileMode.CLAMP));
+
+            if (splashMode) {
+                paint.setShader(new LinearGradient(0f, 0f, w * .8f, h,
+                        new int[]{0xFF050912, 0xFF0C1B30, 0xFF050912},
+                        null, Shader.TileMode.CLAMP));
+                canvas.drawRect(0f, 0f, w, h, paint);
+                paint.setShader(null);
+                return;
+            }
+
+            Bitmap image = active ? hybrid : human;
+            if (image == null) image = active ? human : hybrid;
+            if (image != null && w > 0f && h > 0f) {
+                // Center-crop to cover the complete app window, not fit-center inside a card.
+                float scale = Math.max(w / image.getWidth(), h / image.getHeight());
+                float dw = image.getWidth() * scale;
+                float dh = image.getHeight() * scale;
+                float left = (w - dw) * .5f;
+                float top = (h - dh) * .5f;
+                paint.setAlpha(255);
+                paint.setColorFilter(null);
+                paint.setShader(null);
+                canvas.drawBitmap(image, null, new RectF(left, top, left + dw, top + dh), paint);
+            } else {
+                canvas.drawColor(BG);
+            }
+
+            // Keep interface text readable while leaving Lucci clearly visible behind it.
+            paint.setShader(new LinearGradient(0f, 0f, 0f, h,
+                    new int[]{0x44030912, 0x3A030912, 0x65030912, 0xB0030912},
+                    new float[]{0f, .36f, .70f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0f, 0f, w, h, paint);
             paint.setShader(null);
-
-            float phase = ((System.currentTimeMillis() - started) % 18000L) / 18000f;
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1f));
-            paint.setColor(splashMode ? 0x226DA8D8 : 0x173F83B5);
-            canvas.drawCircle(w * .82f, h * .18f, dp(95) + phase * dp(18), paint);
-            canvas.drawCircle(w * .82f, h * .18f, dp(128) + phase * dp(18), paint);
-
-            paint.setStyle(Paint.Style.FILL);
-            for (int i = 0; i < 9; i++) {
-                float x = (i * 113f + phase * w * .12f) % Math.max(1f, w);
-                float y = (i * 167f + (float) Math.sin(phase * 6.28f + i) * dp(7))
-                        % Math.max(1f, h);
-                paint.setColor(i % 3 == 0 ? 0x337AAED5 : 0x1D7898B5);
-                canvas.drawCircle(x, y, dp(i % 3 == 0 ? 1.5f : 1f), paint);
-            }
-            postInvalidateDelayed(800L);
         }
     }
 
