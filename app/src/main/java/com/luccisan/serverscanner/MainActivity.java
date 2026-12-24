@@ -681,11 +681,53 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout panel() {
-        LinearLayout box = new LinearLayout(this);
+        ClawPanelLayout box = new ClawPanelLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(14), dp(12), dp(14), dp(12));
+        box.setPadding(dp(14), dp(12), dp(20), dp(12));
         box.setBackground(rounded(PANEL, 0xFF263A52, 17));
         return box;
+    }
+
+    // Decorative three-mark claw engraving on panel edges, inspired by the user's
+    // parchment reference. The marks stay in the border zone and never cross text.
+    private final class ClawPanelLayout extends LinearLayout {
+        private final Paint scratch = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ClawPanelLayout(Activity context) {
+            super(context);
+            setWillNotDraw(false);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            if (w <= dp(28) || h <= dp(44)) return;
+            canvas.save();
+            Path clip = new Path();
+            clip.addRoundRect(new RectF(0, 0, w, h), dp(17), dp(17), Path.Direction.CW);
+            canvas.clipPath(clip);
+            for (int i = 0; i < 3; i++) {
+                float y = h * .34f + i * dp(9);
+                Path cut = new Path();
+                cut.moveTo(w - dp(13), y - dp(8));
+                cut.cubicTo(w - dp(11), y - dp(3), w - dp(5), y + dp(5),
+                        w - dp(1), y + dp(10));
+                scratch.setStyle(Paint.Style.STROKE);
+                scratch.setStrokeCap(Paint.Cap.ROUND);
+                scratch.setStrokeJoin(Paint.Join.ROUND);
+                scratch.setStrokeWidth(dp(4.2f));
+                scratch.setColor(0xCC020611);
+                canvas.drawPath(cut, scratch);
+                scratch.setStrokeWidth(dp(1.15f));
+                scratch.setColor(0xAA9D7FCB);
+                canvas.drawPath(cut, scratch);
+                scratch.setStrokeWidth(dp(.7f));
+                scratch.setColor(0x88D8C7F4);
+                canvas.save();
+                canvas.translate(-dp(1), -dp(1));
+                canvas.drawPath(cut, scratch);
+                canvas.restore();
+            }
+            canvas.restore();
+        }
     }
 
         private LinearLayout metric(String title, String value, int index) {
@@ -802,66 +844,30 @@ public class MainActivity extends Activity {
             super(context);
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inScaled = false;
-            options.inPreferredConfig = Bitmap.Config.RGB_565;
-            Bitmap brandArtwork = BitmapFactory.decodeResource(getResources(),
-                    R.drawable.lucci_brand, options);
-            Bitmap humanArtwork = null;
-            Bitmap hybridArtwork = null;
-            if (brandArtwork != null) {
-                int cropWidth = Math.min(brandArtwork.getWidth(),
-                        Math.round(brandArtwork.getHeight() * .462f));
-                // Keep the entire source height. The former 700px cap cut off the
-                // lower artwork and left a large empty block below the character.
-                int cropHeight = brandArtwork.getHeight();
-                int humanLeft = Math.max(0, brandArtwork.getWidth() - cropWidth);
-                // The right crop isolates Lucci's human face and white suit.
-                humanArtwork = buildPortraitArtwork(brandArtwork, humanLeft,
-                        cropWidth, cropHeight, false);
-                // The left crop isolates the leopard head, fur and spotted shoulder.
-                hybridArtwork = buildPortraitArtwork(brandArtwork, 0,
-                        cropWidth, cropHeight, true);
-                brandArtwork.recycle();
-            }
-            human = humanArtwork != null ? humanArtwork
-                    : BitmapFactory.decodeResource(getResources(),
-                            R.drawable.lucci_portrait_art, options);
-            hybrid = hybridArtwork != null ? hybridArtwork
-                    : BitmapFactory.decodeResource(getResources(),
-                            R.drawable.lucci_hybrid_active, options);
+            options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            // Use the dedicated clean portrait assets. The former brand-sheet crops
+            // included the large LUCCI / SERVER SCANNER lettering in the artwork.
+            human = BitmapFactory.decodeResource(getResources(),
+                    R.drawable.lucci_portrait_art, options);
+            hybrid = BitmapFactory.decodeResource(getResources(),
+                    R.drawable.lucci_hybrid_active, options);
+            removeHybridCornerLabel(hybrid);
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
             setWillNotDraw(false);
         }
 
-        private Bitmap buildPortraitArtwork(Bitmap source, int left, int width,
-                                             int cropHeight, boolean leopardForm) {
-            // Match the portrait asset to the device's tall screen ratio and retain
-            // every vertical pixel from the source artwork.
-            int outputHeight = cropHeight;
-            Bitmap output = Bitmap.createBitmap(width, outputHeight, Bitmap.Config.ARGB_8888);
-            Canvas artCanvas = new Canvas(output);
-            Paint artPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            artCanvas.drawColor(leopardForm ? 0xFF070B15 : 0xFF080C15);
-
-            Bitmap crop = Bitmap.createBitmap(source, left, 0, width, cropHeight);
-            // Scale the complete crop into the complete portrait canvas. No 700px
-            // truncation, top-only drawing, or empty lower canvas remains.
-            artCanvas.drawBitmap(crop, null,
-                    new RectF(0f, 0f, width, outputHeight), artPaint);
-            crop.recycle();
-
-            // Preserve the character down to the lower body; blend only the final
-            // portion into the dark UI so labels remain readable over it.
-            int mid = (int) (outputHeight * .84f);
-            artPaint.setShader(new LinearGradient(0f, mid, 0f, outputHeight,
-                    new int[]{0x00070B15, 0x33070B15, 0xB8070B15},
+        private void removeHybridCornerLabel(Bitmap bitmap) {
+            if (bitmap == null) return;
+            // The small CP0 stamp is baked into the top-right background of this asset.
+            Canvas c = new Canvas(bitmap);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setShader(new LinearGradient(bitmap.getWidth() * .68f, 0f,
+                    bitmap.getWidth(), bitmap.getHeight() * .16f,
+                    new int[]{0x00101A35, 0xCC101A35, 0xEE101A35},
                     null, Shader.TileMode.CLAMP));
-            artCanvas.drawRect(0f, mid, width, outputHeight, artPaint);
-            artPaint.setShader(null);
-
-            // Subtle state tint; retain original line art and texture.
-            artPaint.setColor(leopardForm ? 0x126650C5 : 0x0C3B7EC5);
-            artCanvas.drawRect(0f, 0f, width, outputHeight, artPaint);
-            return output;
+            c.drawRect(bitmap.getWidth() * .70f, 0f, bitmap.getWidth(),
+                    bitmap.getHeight() * .15f, p);
+            p.setShader(null);
         }
 
         void setActive(boolean value) {
@@ -939,13 +945,17 @@ public class MainActivity extends Activity {
             if (bitmap == null || alpha <= 0) return;
             float w = getWidth();
             float h = getHeight();
-            // Fit the full artwork to the actual available app viewport. The portrait
-            // crops are authored at the device ratio, so this fills the screen without
-            // center-cropping the character's hat, shoulders, or lower body.
+            // Preserve the portrait's proportions and use a mild center-fit crop only
+            // where the source aspect ratio differs from the phone screen.
+            float scale = Math.max(w / bitmap.getWidth(), h / bitmap.getHeight());
+            float dw = bitmap.getWidth() * scale;
+            float dh = bitmap.getHeight() * scale;
+            float left = (w - dw) * .5f;
+            float top = (h - dh) * .5f;
             paint.setShader(null);
             paint.setColorFilter(null);
             paint.setAlpha(Math.max(0, Math.min(255, alpha)));
-            canvas.drawBitmap(bitmap, null, new RectF(0f, 0f, w, h), paint);
+            canvas.drawBitmap(bitmap, null, new RectF(left, top, left + dw, top + dh), paint);
             paint.setAlpha(255);
         }
 
