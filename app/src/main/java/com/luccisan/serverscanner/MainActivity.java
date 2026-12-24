@@ -240,7 +240,7 @@ public class MainActivity extends Activity {
         m2p.topMargin = dp(8);
         content.addView(metrics2, m2p);
         metrics2.addView(metric("CONNECTION TIME", "00:00", 1), new LinearLayout.LayoutParams(0, dp(76), 1f));
-        metrics2.addView(metric("LATENCY", "N/A", 2), new LinearLayout.LayoutParams(0, dp(76), 1f));
+        metrics2.addView(metric("NETWORK RTT", NetworkLatencyMonitor.getDisplayValue(), 2), new LinearLayout.LayoutParams(0, dp(76), 1f));
         regionValue = null;
         serverCountValue = null;
         connectionTimeValue = null;
@@ -523,7 +523,7 @@ public class MainActivity extends Activity {
             TextView region = findMetricValue("SELECTED REGION");
             TextView servers = findMetricValue("SERVERS FOUND");
             TextView time = findMetricValue("CONNECTION TIME");
-            TextView latency = findMetricValue("LATENCY");
+            TextView latency = findMetricValue("NETWORK RTT");
             if (region != null) region.setText(regionName());
             if (servers != null) servers.setText(discoveredCount());
             if (time != null) time.setText(connectionDuration());
