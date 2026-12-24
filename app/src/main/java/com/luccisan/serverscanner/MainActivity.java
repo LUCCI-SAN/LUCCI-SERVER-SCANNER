@@ -679,66 +679,21 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
-    private static final class ClawPanelDrawable extends android.graphics.drawable.Drawable {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int fill, stroke, radius, inset;
-        ClawPanelDrawable(int fill,int stroke,int radius,int inset) {
-            this.fill=fill; this.stroke=stroke; this.radius=radius; this.inset=inset;
-        }
-        @Override public void draw(Canvas canvas) {
-            android.graphics.Rect b=getBounds();
-            paint.setStyle(Paint.Style.FILL); paint.setColor(fill);
-            canvas.drawRoundRect(b.left,b.top,b.right,b.bottom,radius,radius,paint);
-            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.2f); paint.setColor(stroke);
-            canvas.drawRoundRect(b.left+1,b.top+1,b.right-1,b.bottom-1,radius,radius,paint);
-        }
-        @Override public void setAlpha(int alpha) {}
-        @Override public void setColorFilter(android.graphics.ColorFilter filter) {}
-        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-    }
-
-    private final class ClawPanel extends LinearLayout {
-        private final Paint clawPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        ClawPanel(Activity context) { super(context); setWillNotDraw(false); }
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float w=getWidth(), h=getHeight(), edge=dp(13);
-            clawPaint.setStyle(Paint.Style.STROKE);
-            clawPaint.setStrokeCap(Paint.Cap.ROUND);
-            clawPaint.setStrokeJoin(Paint.Join.ROUND);
-            clawPaint.setStrokeWidth(dp(1.7f));
-            clawPaint.setColor(0xCC71D5FF);
-            // Three diagonal claw scores at opposing corners.
-            for(int i=0;i<3;i++){
-                float off=dp(i*5);
-                Path a=new Path();
-                a.moveTo(edge+off,dp(3)); a.lineTo(edge+dp(10)+off,dp(15));
-                canvas.drawPath(a,clawPaint);
-                Path b=new Path();
-                b.moveTo(w-edge-off,h-dp(3)); b.lineTo(w-edge-dp(10)-off,h-dp(15));
-                canvas.drawPath(b,clawPaint);
-            }
-            clawPaint.setStrokeWidth(dp(.8f));
-            clawPaint.setColor(0x5571D5FF);
-            canvas.drawRoundRect(dp(4),dp(4),w-dp(4),h-dp(4),dp(13),dp(13),clawPaint);
-        }
-    }
-
     private LinearLayout panel() {
-        LinearLayout box = new ClawPanel(this);
+        LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(13), dp(12), dp(13), dp(12));
-        box.setBackground(new ClawPanelDrawable(PANEL, 0xFF3D76B5, dp(17), dp(13)));
+        box.setPadding(dp(14), dp(12), dp(14), dp(12));
+        box.setBackground(rounded(PANEL, 0xFF263A52, 17));
         return box;
     }
 
-    private LinearLayout metric(String title, String value, int index) {
+        private LinearLayout metric(String title, String value, int index) {
         LinearLayout box = panel();
-        box.setPadding(dp(10), dp(9), dp(8), dp(9));
-        TextView t = label(title, 8, MUTED, true);
+        box.setPadding(dp(11), dp(10), dp(10), dp(10));
+        TextView t = label(title, 9, MUTED, true);
         t.setLetterSpacing(.04f);
         box.addView(t);
-        TextView v = label(value, index == 2 ? 11 : 14, index == 2 ? CYAN : WHITE, true);
+        TextView v = label(value, index == 2 ? 12 : 15, index == 2 ? CYAN : WHITE, true);
         LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
         vp.topMargin = dp(7);
         box.addView(v, vp);
@@ -773,8 +728,10 @@ public class MainActivity extends Activity {
         Button button = new Button(this);
         button.setText(text);
         button.setTextColor(WHITE);
-        button.setTextSize(10);
+        button.setTextSize(11);
         button.setAllCaps(false);
+        button.setMinHeight(dp(44));
+        button.setPadding(dp(14), dp(8), dp(14), dp(8));
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         button.setBackground(rounded(0xFF102A4D, BLUE, 13));
         return button;
@@ -830,85 +787,59 @@ public class MainActivity extends Activity {
     }
 
     private final class LucciBackdrop extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final Bitmap human;
-        private final Bitmap hybrid;
-        private long start = System.currentTimeMillis();
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final long started = System.currentTimeMillis();
         private boolean active;
         private boolean splashMode;
+
         LucciBackdrop(Activity context) {
             super(context);
-            human = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_portrait_art);
-            hybrid = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_hybrid_active);
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
         }
-        void setActive(boolean value) { if (active != value) { active = value; invalidate(); } }
-        void setSplashMode(boolean value) { splashMode = value; invalidate(); }
+
+        void setActive(boolean value) {
+            if (active != value) {
+                active = value;
+                invalidate();
+            }
+        }
+
+        void setSplashMode(boolean value) {
+            splashMode = value;
+            invalidate();
+        }
+
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            float w=getWidth(), h=getHeight();
-            p.setShader(new LinearGradient(0,0,0,h,new int[]{0xFF050914,0xDD071323,0xF5050914},null,Shader.TileMode.CLAMP));
-            canvas.drawRect(0,0,w,h,p);
-            p.setShader(null);
-            Bitmap image = active && hybrid != null ? hybrid : human;
-            if (image != null) {
-                float phase=(System.currentTimeMillis()-start)/1000f;
-                float scale=Math.min(w/image.getWidth(),h/image.getHeight());
-                float dw=image.getWidth()*scale, dh=image.getHeight()*scale;
-                float bob=(float)Math.sin(phase*.42f)*dp(3);
-                float left=(w-dw)*.5f;
-                float top=(h-dh)*.5f+bob;
-                p.setAlpha(splashMode?255:(active?248:242));
-                if(active){
-                    ColorMatrix cm=new ColorMatrix(new float[]{
-                        1.15f,0,0,0,10, 0,1.0f,0,0,4, 0,0,1.28f,0,18, 0,0,0,1,0
-                    });
-                    p.setColorFilter(new ColorMatrixColorFilter(cm));
-                } else p.setColorFilter(null);
-                canvas.drawBitmap(image,null,new RectF(left,top,left+dw,top+dh),p);
-                p.setColorFilter(null);
-                p.setAlpha(255);
-                if(active) drawHybridAura(canvas,w,h,phase);
+            float w = getWidth();
+            float h = getHeight();
+            int glow = active ? 0x263C9F91 : 0x263A78A8;
+            paint.setShader(new LinearGradient(0f, 0f, w * .85f, h,
+                    new int[]{0xFF080D16, glow, 0xFF050912},
+                    new float[]{0f, .48f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0f, 0f, w, h, paint);
+            paint.setShader(null);
+
+            float phase = ((System.currentTimeMillis() - started) % 18000L) / 18000f;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1f));
+            paint.setColor(splashMode ? 0x226DA8D8 : 0x173F83B5);
+            canvas.drawCircle(w * .82f, h * .18f, dp(95) + phase * dp(18), paint);
+            canvas.drawCircle(w * .82f, h * .18f, dp(128) + phase * dp(18), paint);
+
+            paint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 9; i++) {
+                float x = (i * 113f + phase * w * .12f) % Math.max(1f, w);
+                float y = (i * 167f + (float) Math.sin(phase * 6.28f + i) * dp(7))
+                        % Math.max(1f, h);
+                paint.setColor(i % 3 == 0 ? 0x337AAED5 : 0x1D7898B5);
+                canvas.drawCircle(x, y, dp(i % 3 == 0 ? 1.5f : 1f), paint);
             }
-            if (!splashMode) {
-                p.setShader(new LinearGradient(0,0,0,h,new int[]{0x66040A15,0x11040A15,0x66040812},null,Shader.TileMode.CLAMP));
-                canvas.drawRect(0,0,w,h,p);
-                p.setShader(null);
-            }
-            postInvalidateDelayed(65L);
-        }
-        private void drawHybridAura(Canvas canvas,float w,float h,float phase){
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(dp(2));
-            p.setColor(0x6675CFFF);
-            float pulse=(float)Math.sin(phase*2.1f)*dp(7);
-            canvas.drawOval(w*.08f,h*.12f,w*.92f,h*.83f,p);
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(0x2279AFFF);
-            canvas.drawCircle(w*.5f,h*.38f,dp(90)+pulse,p);
-            // Stylized leopard markings and awakened-eye glow reinforce the hybrid-state transition.
-            p.setColor(0x668FC7E8);
-            for(int i=0;i<24;i++){
-                float x=w*(.18f+(i%6)*.125f)+(float)Math.sin(phase+i)*dp(2);
-                float y=h*(.54f+(i/6)*.075f);
-                canvas.drawOval(x-dp(4),y-dp(2),x+dp(4),y+dp(3),p);
-            }
-            p.setColor(0x99FF4C62);
-            canvas.drawCircle(w*.56f,h*.295f,dp(3)+Math.max(0,pulse*.12f),p);
-            canvas.drawCircle(w*.65f,h*.29f,dp(3)+Math.max(0,pulse*.12f),p);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(dp(1));
-            p.setColor(0x8872CFFF);
-            for(int i=0;i<5;i++){
-                float y=h*(.48f+i*.055f);
-                canvas.drawArc(w*.12f,y,w*.36f,y+dp(40),205,95,false,p);
-                canvas.drawArc(w*.64f,y,w*.88f,y+dp(40),240,95,false,p);
-            }
-            p.setStyle(Paint.Style.FILL);
+            postInvalidateDelayed(800L);
         }
     }
 
-    private final class EnergyButton extends View {
+        private final class EnergyButton extends View {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private boolean active;
         private long started=System.currentTimeMillis();
