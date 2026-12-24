@@ -44,7 +44,7 @@ import org.json.JSONArray;
 
 public class MainActivity extends Activity {
     private static final int BG = 0xFF050A14;
-    private static final int PANEL = 0xD9162238;
+    private static final int PANEL = 0xF20A1424;
     private static final int BLUE = 0xFF318BFF;
     private static final int CYAN = 0xFF71D5FF;
     private static final int WHITE = 0xFFEAF2FF;
@@ -108,6 +108,7 @@ public class MainActivity extends Activity {
         FrameLayout splash = new FrameLayout(this);
         splash.setBackgroundColor(BG);
         LucciBackdrop glow = new LucciBackdrop(this);
+        glow.setSplashMode(true);
         splash.addView(glow, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout stack = new LinearLayout(this);
         stack.setGravity(Gravity.CENTER);
@@ -748,6 +749,7 @@ public class MainActivity extends Activity {
         private final Bitmap hybrid;
         private long start = System.currentTimeMillis();
         private boolean active;
+        private boolean splashMode;
         LucciBackdrop(Activity context) {
             super(context);
             human = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_portrait_art);
@@ -764,6 +766,7 @@ public class MainActivity extends Activity {
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
         }
         void setActive(boolean value) { if (active != value) { active = value; invalidate(); } }
+        void setSplashMode(boolean value) { splashMode = value; invalidate(); }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float w=getWidth(), h=getHeight();
@@ -778,7 +781,7 @@ public class MainActivity extends Activity {
                 float bob=(float)Math.sin(phase*.42f)*dp(3);
                 float left=(w-dw)*.5f;
                 float top=(h-dh)*.5f+bob;
-                p.setAlpha(active?248:242);
+                p.setAlpha(splashMode?255:(active?248:242));
                 if(active){
                     ColorMatrix cm=new ColorMatrix(new float[]{
                         1.15f,0,0,0,10, 0,1.0f,0,0,4, 0,0,1.28f,0,18, 0,0,0,1,0
@@ -790,9 +793,11 @@ public class MainActivity extends Activity {
                 p.setAlpha(255);
                 if(active) drawHybridAura(canvas,w,h,phase);
             }
-            p.setShader(new LinearGradient(0,0,0,h,new int[]{0x88040A15,0x22040A15,0x99040812},null,Shader.TileMode.CLAMP));
-            canvas.drawRect(0,0,w,h,p);
-            p.setShader(null);
+            if (!splashMode) {
+                p.setShader(new LinearGradient(0,0,0,h,new int[]{0x66040A15,0x11040A15,0x66040812},null,Shader.TileMode.CLAMP));
+                canvas.drawRect(0,0,w,h,p);
+                p.setShader(null);
+            }
             postInvalidateDelayed(65L);
         }
         private void drawHybridAura(Canvas canvas,float w,float h,float phase){
