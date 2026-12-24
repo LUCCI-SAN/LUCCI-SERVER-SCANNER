@@ -810,7 +810,9 @@ public class MainActivity extends Activity {
             if (brandArtwork != null) {
                 int cropWidth = Math.min(brandArtwork.getWidth(),
                         Math.round(brandArtwork.getHeight() * .462f));
-                int cropHeight = Math.min(700, brandArtwork.getHeight());
+                // Keep the entire source height. The former 700px cap cut off the
+                // lower artwork and left a large empty block below the character.
+                int cropHeight = brandArtwork.getHeight();
                 int humanLeft = Math.max(0, brandArtwork.getWidth() - cropWidth);
                 // The right crop isolates Lucci's human face and white suit.
                 humanArtwork = buildPortraitArtwork(brandArtwork, humanLeft,
@@ -832,26 +834,32 @@ public class MainActivity extends Activity {
 
         private Bitmap buildPortraitArtwork(Bitmap source, int left, int width,
                                              int cropHeight, boolean leopardForm) {
-            int outputHeight = Math.round(width / .462f);
-            Bitmap output = Bitmap.createBitmap(width, outputHeight, Bitmap.Config.RGB_565);
+            // Match the portrait asset to the device's tall screen ratio and retain
+            // every vertical pixel from the source artwork.
+            int outputHeight = cropHeight;
+            Bitmap output = Bitmap.createBitmap(width, outputHeight, Bitmap.Config.ARGB_8888);
             Canvas artCanvas = new Canvas(output);
             Paint artPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             artCanvas.drawColor(leopardForm ? 0xFF070B15 : 0xFF080C15);
 
             Bitmap crop = Bitmap.createBitmap(source, left, 0, width, cropHeight);
-            artCanvas.drawBitmap(crop, 0f, 0f, artPaint);
+            // Scale the complete crop into the complete portrait canvas. No 700px
+            // truncation, top-only drawing, or empty lower canvas remains.
+            artCanvas.drawBitmap(crop, null,
+                    new RectF(0f, 0f, width, outputHeight), artPaint);
             crop.recycle();
 
-            // Fade the lower edge into the app's dark UI so no baked-in title is visible.
-            int mid = (int) (cropHeight * .62f);
+            // Preserve the character down to the lower body; blend only the final
+            // portion into the dark UI so labels remain readable over it.
+            int mid = (int) (outputHeight * .84f);
             artPaint.setShader(new LinearGradient(0f, mid, 0f, outputHeight,
-                    new int[]{0x00070B15, 0x66070B15, 0xF5070B15},
+                    new int[]{0x00070B15, 0x33070B15, 0xB8070B15},
                     null, Shader.TileMode.CLAMP));
             artCanvas.drawRect(0f, mid, width, outputHeight, artPaint);
             artPaint.setShader(null);
 
-            // Add a restrained state tint without changing the character's line detail.
-            artPaint.setColor(leopardForm ? 0x1D6650C5 : 0x123B7EC5);
+            // Subtle state tint; retain original line art and texture.
+            artPaint.setColor(leopardForm ? 0x126650C5 : 0x0C3B7EC5);
             artCanvas.drawRect(0f, 0f, width, outputHeight, artPaint);
             return output;
         }
@@ -898,7 +906,7 @@ public class MainActivity extends Activity {
             if (w <= 0f || h <= 0f) return;
 
             if (splashMode) {
-                float zoom = 1.015f + .028f * cameraPhase;
+                float zoom = 1f;
                 drawCover(canvas, human, zoom, 255);
                 paint.setShader(new LinearGradient(0f, 0f, 0f, h,
                         new int[]{0x42030918, 0x06030918, 0x2A030912, 0x92030912},
@@ -913,8 +921,8 @@ public class MainActivity extends Activity {
             }
 
             // Crossfade the two full-screen illustrations; standby always resolves to human.
-            if (hybridMix < .999f) drawCover(canvas, human, 1.025f, Math.round(255f * (1f - hybridMix)));
-            if (hybridMix > .001f) drawCover(canvas, hybrid, 1.025f, Math.round(255f * hybridMix));
+            if (hybridMix < .999f) drawCover(canvas, human, 1f, Math.round(255f * (1f - hybridMix)));
+            if (hybridMix > .001f) drawCover(canvas, hybrid, 1f, Math.round(255f * hybridMix));
 
             paint.setShader(new LinearGradient(0f, 0f, 0f, h,
                     new int[]{0x66030916, 0x30030916, 0x4D030912, 0xA8030912},
@@ -931,15 +939,13 @@ public class MainActivity extends Activity {
             if (bitmap == null || alpha <= 0) return;
             float w = getWidth();
             float h = getHeight();
-            float scale = Math.max(w / bitmap.getWidth(), h / bitmap.getHeight()) * zoom;
-            float dw = bitmap.getWidth() * scale;
-            float dh = bitmap.getHeight() * scale;
-            float left = (w - dw) * .5f;
-            float top = (h - dh) * .5f;
+            // Fit the full artwork to the actual available app viewport. The portrait
+            // crops are authored at the device ratio, so this fills the screen without
+            // center-cropping the character's hat, shoulders, or lower body.
             paint.setShader(null);
             paint.setColorFilter(null);
             paint.setAlpha(Math.max(0, Math.min(255, alpha)));
-            canvas.drawBitmap(bitmap, null, new RectF(left, top, left + dw, top + dh), paint);
+            canvas.drawBitmap(bitmap, null, new RectF(0f, 0f, w, h), paint);
             paint.setAlpha(255);
         }
 
