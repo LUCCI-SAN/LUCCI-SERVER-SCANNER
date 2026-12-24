@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="lucci_bg">#070B14</color>
-    <color name="lucci_surface">#111A2B</color>
-    <color name="lucci_surface_raised">#172238</color>
-    <color name="lucci_red">#287BFF</color>
-    <color name="lucci_text">#D5DCE8</color>
-    <color name="lucci_muted">#9AA8BD</color>
+    <color name="lucci_bg">#050912</color>
+    <color name="lucci_surface">#0B1421</color>
+    <color name="lucci_surface_raised">#142238</color>
+    <color name="lucci_gold">#C7A66A</color>
+    <color name="lucci_blue">#6CAFFF</color>
+    <color name="lucci_text">#F1F4F8</color>
+    <color name="lucci_muted">#91A0B4</color>
 </resources>
