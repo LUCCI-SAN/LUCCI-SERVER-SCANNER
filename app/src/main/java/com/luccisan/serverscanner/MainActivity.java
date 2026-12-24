@@ -280,6 +280,8 @@ public class MainActivity extends Activity {
         statusValueParams.topMargin = dp(6);
         status.addView(statusValue, statusValueParams);
 
+        addBlockingControls();
+
         activationButton = new EnergyButton(this);
         activationButton.setActive(running);
         activationButton.setOnClickListener(v -> {
@@ -307,9 +309,9 @@ public class MainActivity extends Activity {
         metricsParams.topMargin = dp(14);
         content.addView(metrics, metricsParams);
         metrics.addView(metric("SELECTED REGION", regionName(), 0),
-                new LinearLayout.LayoutParams(0, dp(78), 1f));
+                new LinearLayout.LayoutParams(0, dp(96), 1f));
         metrics.addView(metric("SERVERS FOUND", discoveredCount(), 0),
-                new LinearLayout.LayoutParams(0, dp(78), 1f));
+                new LinearLayout.LayoutParams(0, dp(96), 1f));
 
         LinearLayout metrics2 = new LinearLayout(this);
         metrics2.setOrientation(LinearLayout.HORIZONTAL);
@@ -318,9 +320,9 @@ public class MainActivity extends Activity {
         metrics2Params.topMargin = dp(8);
         content.addView(metrics2, metrics2Params);
         metrics2.addView(metric("CONNECTION TIME", connectionDuration(), 1),
-                new LinearLayout.LayoutParams(0, dp(78), 1f));
+                new LinearLayout.LayoutParams(0, dp(96), 1f));
         metrics2.addView(metric("NETWORK SPEED", NetworkSpeedMonitor.getDisplayValue(), 2),
-                new LinearLayout.LayoutParams(0, dp(78), 1f));
+                new LinearLayout.LayoutParams(0, dp(96), 1f));
     }
 
     private void renderRegions() {
@@ -352,7 +354,7 @@ public class MainActivity extends Activity {
             menu.getMenu().add("North America — Oregon").setOnMenuItemClickListener(item -> { chooseRegion("oregon"); return true; });
             menu.show();
         });
-        TextView note = label("Region selection is saved locally. Actual traffic routing is not yet enabled.", 10, MUTED, false);
+        TextView note = label("Region selection is saved locally. The experimental block on the home page keeps only this region.", 10, MUTED, false);
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
         np.topMargin = dp(10);
         content.addView(note, np);
@@ -389,9 +391,39 @@ public class MainActivity extends Activity {
         return item;
     }
 
+    private boolean blockingEnabled() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("block_enabled", false);
+    }
+
+    private void applyBlocking() {
+        RegionBlocker.configure(blockingEnabled(), selectedRegion);
+    }
+
+    private void addBlockingControls() {
+        boolean on = blockingEnabled();
+        Button toggle = actionButton(on ? "الحجب التجريبي: يعمل — اضغط للإيقاف"
+                : "الحجب التجريبي: متوقف — اضغط للتشغيل");
+        toggle.setOnClickListener(v -> {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean("block_enabled", !on).apply();
+            applyBlocking();
+            playTone();
+            renderPage();
+        });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(12);
+        content.addView(toggle, p);
+        TextView hint = label((on ? "يحجب المنطقتين غير " + regionName()
+                + " • الحزم المحجوبة: " + RegionBlocker.droppedCount() : "لا يوجد حجب حالياً")
+                + "\nقد يمنع العثور على مباراة أو يقطعها. أوقفه إن حدث ذلك.", 10, MUTED, false);
+        hint.setPadding(0, dp(6), 0, 0);
+        content.addView(hint);
+    }
+
     private void chooseRegion(String id) {
         selectedRegion = id;
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_REGION, id).apply();
+        applyBlocking();
         playTone();
         renderPage();
     }
@@ -692,48 +724,55 @@ public class MainActivity extends Activity {
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float w = getWidth(), h = getHeight();
-            if (w <= dp(28) || h <= dp(44)) return;
+            if (w <= dp(28) || h <= dp(28)) return;
             canvas.save();
             Path clip = new Path();
             clip.addRoundRect(new RectF(0, 0, w, h), dp(17), dp(17), Path.Direction.CW);
             canvas.clipPath(clip);
-            scratch.setStyle(Paint.Style.STROKE);
-            scratch.setStrokeCap(Paint.Cap.ROUND);
-            scratch.setStrokeJoin(Paint.Join.ROUND);
-            // Three restrained claw grooves sit only in the right border margin.
-            for (int i = 0; i < 3; i++) {
-                float y = h * .31f + i * dp(10);
-                Path cut = new Path();
-                cut.moveTo(w - dp(19), y - dp(10));
-                cut.cubicTo(w - dp(15), y - dp(3), w - dp(8), y + dp(5),
-                        w - dp(3), y + dp(12));
-                scratch.setStrokeWidth(dp(4.8f));
-                scratch.setColor(0xE600050D);
-                canvas.drawPath(cut, scratch);
-                scratch.setStrokeWidth(dp(1.45f));
-                scratch.setColor(0xD04C7DFF);
-                canvas.drawPath(cut, scratch);
-                scratch.setStrokeWidth(dp(.75f));
-                scratch.setColor(0xA8DCE6F5);
-                canvas.save();
-                canvas.translate(-dp(1), -dp(1));
-                canvas.drawPath(cut, scratch);
-                canvas.restore();
-            }
-            // A short secondary claw engraving on the upper-left edge balances the panel.
-            for (int i = 0; i < 3; i++) {
-                float y = dp(19) + i * dp(7);
-                Path cut = new Path();
-                cut.moveTo(dp(2), y + dp(7));
-                cut.cubicTo(dp(7), y + dp(2), dp(11), y - dp(3), dp(15), y - dp(8));
-                scratch.setStrokeWidth(dp(3.6f));
-                scratch.setColor(0xD900050D);
-                canvas.drawPath(cut, scratch);
-                scratch.setStrokeWidth(dp(1.05f));
-                scratch.setColor(0xA58FB5D8);
-                canvas.drawPath(cut, scratch);
+            // Four parallel claw tears, drawn behind the panel text.
+            float len = Math.min(w * .95f, h * 2.4f);
+            float gap = Math.min(dp(24), h * .26f);
+            float cx = w * .62f, cy = h * .5f;
+            canvas.rotate(-36f, cx, cy);
+            for (int i = 0; i < 4; i++) {
+                float y = cy + (i - 1.5f) * gap;
+                float shift = (i % 2 == 0 ? -1f : 1f) * len * .05f;
+                float half = len * (i == 0 || i == 3 ? .42f : .52f);
+                float thick = gap * .24f;
+                Path tear = tear(cx + shift, y, half, thick);
+                scratch.setStyle(Paint.Style.STROKE);
+                scratch.setStrokeJoin(Paint.Join.ROUND);
+                scratch.setStrokeWidth(dp(7));
+                scratch.setColor(0x307A3CFF);
+                canvas.drawPath(tear, scratch);
+                scratch.setStrokeWidth(dp(3));
+                scratch.setColor(0x809A6BFF);
+                canvas.drawPath(tear, scratch);
+                scratch.setStyle(Paint.Style.FILL);
+                scratch.setColor(0xF0080318);
+                canvas.drawPath(tear, scratch);
+                // Bright lip along the lower edge of each tear.
+                scratch.setStyle(Paint.Style.STROKE);
+                scratch.setStrokeWidth(dp(1.2f));
+                scratch.setColor(0xB0E9DCFF);
+                canvas.drawPath(tear(cx + shift, y + thick + dp(1), half * .7f, dp(.6f)), scratch);
             }
             canvas.restore();
+        }
+
+        private Path tear(float cx, float cy, float half, float thick) {
+            Path p = new Path();
+            p.moveTo(cx - half, cy);
+            p.lineTo(cx - half * .45f, cy - thick * .65f);
+            p.lineTo(cx - half * .38f, cy - thick * .45f);
+            p.lineTo(cx + half * .15f, cy - thick);
+            p.lineTo(cx + half * .55f, cy - thick * .6f);
+            p.lineTo(cx + half, cy);
+            p.lineTo(cx + half * .4f, cy + thick * .7f);
+            p.lineTo(cx + half * .3f, cy + thick * .5f);
+            p.lineTo(cx - half * .2f, cy + thick);
+            p.close();
+            return p;
         }
     }
 
@@ -874,10 +913,7 @@ public class MainActivity extends Activity {
             p.setTextAlign(Paint.Align.CENTER);
             p.setTextSize(dp(10));
             p.setColor(WHITE);
-            canvas.drawText(active?"DEACTIVATE":"ACTIVATE",cx,cy+dp(48),p);
-            p.setTextSize(dp(8));
-            p.setColor(active?0xFF82F0C5:CYAN);
-            canvas.drawText(active?"LUCCI ONLINE":"LUCCI STANDBY",cx,cy+dp(62),p);
+            canvas.drawText(active?"DEACTIVATE":"ACTIVATE",cx,cy+dp(44),p);
             postInvalidateDelayed(45L);
         }
     }

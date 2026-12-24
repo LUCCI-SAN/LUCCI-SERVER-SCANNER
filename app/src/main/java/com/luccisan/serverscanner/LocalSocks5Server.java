@@ -422,9 +422,6 @@ final class LocalSocks5Server implements Closeable {
         }
 
         if (observer.shouldDropUdp(targetAddress.getHostAddress(), targetPort)) {
-            RelayDiagnostics.event(vpn, "Fallback Test: تم إسقاط حزمة UDP/6001 إلى "
-                    + targetAddress.getHostAddress()
-                    + " ضمن نافذة الاختبار المحدودة؛ سيُعاد التمرير تلقائياً.");
             return;
         }
 

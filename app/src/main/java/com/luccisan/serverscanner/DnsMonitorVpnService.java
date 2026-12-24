@@ -156,6 +156,19 @@ public class DnsMonitorVpnService extends VpnService {
             ObservedEndpointStore.beginSession(this);
             ObservedTrafficStore.beginSession(this);
             MatchServerTracker.beginSession(this);
+            RegionBlocker.beginSession();
+            android.content.SharedPreferences ui = getSharedPreferences("lucci_ui", MODE_PRIVATE);
+            RegionBlocker.configure(ui.getBoolean("block_enabled", false),
+                    ui.getString("selected_region", "frankfurt"));
+            // Addresses seen recently stay known even if Android answers DNS from its cache.
+            org.json.JSONArray known = ObservedEndpointStore.getEndpoints(this);
+            for (int i = 0; i < known.length(); i++) {
+                org.json.JSONObject item = known.optJSONObject(i);
+                if (item != null && System.currentTimeMillis() - item.optLong("lastSeen")
+                        < 14L * 24 * 60 * 60 * 1000) {
+                    RegionBlocker.onDnsResolved(item.optString("domain"), item.optString("ip"));
+                }
+            }
             PreMatchUdpProbeTracker.beginSession(this);
             pendingSocks = new LocalSocks5Server(this, underlying,
                     InetAddress.getByName("0.0.0.0"),
@@ -178,7 +191,8 @@ public class DnsMonitorVpnService extends VpnService {
 
                 @Override
                 public boolean shouldDropUdp(String address, int port) {
-                    return MatchServerTracker.shouldDropUdp(address, port);
+                    return RegionBlocker.shouldDrop(address, port)
+                            || MatchServerTracker.shouldDropUdp(address, port);
                 }
 
                 @Override
@@ -207,6 +221,7 @@ public class DnsMonitorVpnService extends VpnService {
                 @Override
                 public void onDnsResolved(String domain, String address) {
                     ObservedEndpointStore.record(DnsMonitorVpnService.this, domain, address);
+                    RegionBlocker.onDnsResolved(domain, address);
                     MatchServerTracker.onDnsResolved(DnsMonitorVpnService.this, domain, address);
                     PreMatchUdpProbeTracker.onDnsResolved(domain, address);
                     UdpEndpointDiagnostics.onDnsResolved(domain, address);
