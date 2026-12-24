@@ -592,11 +592,56 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
+    private static final class ClawPanelDrawable extends android.graphics.drawable.Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int fill, stroke, radius, inset;
+        ClawPanelDrawable(int fill,int stroke,int radius,int inset) {
+            this.fill=fill; this.stroke=stroke; this.radius=radius; this.inset=inset;
+        }
+        @Override public void draw(Canvas canvas) {
+            android.graphics.Rect b=getBounds();
+            paint.setStyle(Paint.Style.FILL); paint.setColor(fill);
+            canvas.drawRoundRect(b.left,b.top,b.right,b.bottom,radius,radius,paint);
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.2f); paint.setColor(stroke);
+            canvas.drawRoundRect(b.left+1,b.top+1,b.right-1,b.bottom-1,radius,radius,paint);
+        }
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) {}
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
+    private final class ClawPanel extends LinearLayout {
+        private final Paint clawPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ClawPanel(Activity context) { super(context); setWillNotDraw(false); }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w=getWidth(), h=getHeight(), edge=dp(13);
+            clawPaint.setStyle(Paint.Style.STROKE);
+            clawPaint.setStrokeCap(Paint.Cap.ROUND);
+            clawPaint.setStrokeJoin(Paint.Join.ROUND);
+            clawPaint.setStrokeWidth(dp(1.7f));
+            clawPaint.setColor(0xCC71D5FF);
+            // Three diagonal claw scores at opposing corners.
+            for(int i=0;i<3;i++){
+                float off=dp(i*5);
+                Path a=new Path();
+                a.moveTo(edge+off,dp(3)); a.lineTo(edge+dp(10)+off,dp(15));
+                canvas.drawPath(a,clawPaint);
+                Path b=new Path();
+                b.moveTo(w-edge-off,h-dp(3)); b.lineTo(w-edge-dp(10)-off,h-dp(15));
+                canvas.drawPath(b,clawPaint);
+            }
+            clawPaint.setStrokeWidth(dp(.8f));
+            clawPaint.setColor(0x5571D5FF);
+            canvas.drawRoundRect(dp(4),dp(4),w-dp(4),h-dp(4),dp(13),dp(13),clawPaint);
+        }
+    }
+
     private LinearLayout panel() {
-        LinearLayout box = new LinearLayout(this);
+        LinearLayout box = new ClawPanel(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(13), dp(12), dp(13), dp(12));
-        box.setBackground(rounded(PANEL, 0x663D76B5, 17));
+        box.setBackground(new ClawPanelDrawable(PANEL, 0xFF3D76B5, dp(17), dp(13)));
         return box;
     }
 
@@ -728,14 +773,12 @@ public class MainActivity extends Activity {
             Bitmap image = active && hybrid != null ? hybrid : human;
             if (image != null) {
                 float phase=(System.currentTimeMillis()-start)/1000f;
-                float targetW=w*1.18f;
-                float targetH=h*1.12f;
-                float scale=Math.max(targetW/image.getWidth(),targetH/image.getHeight());
+                float scale=Math.min(w/image.getWidth(),h/image.getHeight());
                 float dw=image.getWidth()*scale, dh=image.getHeight()*scale;
-                float bob=(float)Math.sin(phase*.62f)*dp(7);
+                float bob=(float)Math.sin(phase*.42f)*dp(3);
                 float left=(w-dw)*.5f;
-                float top=(h-dh)*.46f+bob;
-                p.setAlpha(active?210:205);
+                float top=(h-dh)*.5f+bob;
+                p.setAlpha(active?248:242);
                 if(active){
                     ColorMatrix cm=new ColorMatrix(new float[]{
                         1.15f,0,0,0,10, 0,1.0f,0,0,4, 0,0,1.28f,0,18, 0,0,0,1,0
@@ -931,7 +974,7 @@ public class MainActivity extends Activity {
             long now=System.nanoTime();
             float dt=Math.min(.05f,Math.max(0f,(now-lastFrame)/1_000_000_000f));
             lastFrame=now;
-            if(!dragging)longitude+=.19f*dt;
+            if(!dragging)longitude+=.24f*dt;
             float cx=getWidth()/2f,cy=getHeight()/2f;
             float radius=Math.min(getWidth(),getHeight())*.405f*zoom;
             p.setStyle(Paint.Style.FILL);
@@ -1026,8 +1069,8 @@ public class MainActivity extends Activity {
                     if(e.getPointerCount()==1&&!scaleDetector.isInProgress()){
                         float dx=e.getX()-lastX,dy=e.getY()-lastY;
                         if(Math.abs(e.getX()-downX)+Math.abs(e.getY()-downY)>dp(6))dragging=true;
-                        longitude-=dx/(Math.max(1f,getWidth())*.34f);
-                        latitude=Math.max(-1.15f,Math.min(1.15f,latitude+dy/(Math.max(1f,getHeight())*.43f)));
+                        longitude-=dx/(Math.max(1f,getWidth())*.105f);
+                        latitude=Math.max(-1.35f,Math.min(1.35f,latitude+dy/(Math.max(1f,getHeight())*.14f)));
                         lastX=e.getX();lastY=e.getY();invalidate();
                     }return true;
                 case MotionEvent.ACTION_UP:
