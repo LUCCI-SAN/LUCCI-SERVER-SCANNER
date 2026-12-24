@@ -44,11 +44,11 @@ import android.widget.Toast;
 import org.json.JSONArray;
 
 public class MainActivity extends Activity {
-    private static final int BG = 0xFF050912;
-    private static final int PANEL = 0xF20B1421;
+    private static final int BG = 0xFF040A1C;
+    private static final int PANEL = 0xC4091636;
     private static final int BLUE = 0xFF6CAFFF;
     private static final int CYAN = 0xFF9ED7EE;
-    private static final int GOLD = 0xFFC7A66A;
+    private static final int GOLD = 0xFFC5D0E0;
     private static final int WHITE = 0xFFEAF2FF;
     private static final int MUTED = 0xFF91A4BF;
     private static final int VPN_REQUEST_CODE = 8041;
@@ -113,7 +113,6 @@ public class MainActivity extends Activity {
 
         // The splash uses the same full-resolution human artwork as the standby state.
         LucciBackdrop atmosphere = new LucciBackdrop(this);
-        atmosphere.setSplashMode(true);
         splash.addView(atmosphere, new FrameLayout.LayoutParams(-1, -1));
 
         TextView cp0 = label("CP0  /  SPECIAL OPERATIONS", 9, GOLD, true);
@@ -181,12 +180,10 @@ public class MainActivity extends Activity {
         private void buildMainScreen() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(BG);
-        // Keep the atmospheric layer subtle; the character artwork is mounted
-        // inside the dedicated hero viewport on the home page, not behind the whole UI.
-        root.setBackground(new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF09182A, 0xFF050912, 0xFF03070D}));
-        backdrop = null;
+        // Animated character layer behind the whole interface.
+        backdrop = new LucciBackdrop(this);
+        backdrop.setActive(ObservedEndpointStore.isRunning(this));
+        root.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
@@ -234,6 +231,8 @@ public class MainActivity extends Activity {
         private void renderPage() {
         if (content == null) return;
         content.removeAllViews();
+        // Full artwork on the home page; dimmed on text-heavy pages.
+        content.setBackgroundColor("HOME".equals(selectedTab) ? 0x00000000 : 0xCC040A1C);
         lucciFormLabel = null;
         activationButton = null;
         statusValue = null;
@@ -245,6 +244,20 @@ public class MainActivity extends Activity {
 
     private void renderHome() {
         boolean running = ObservedEndpointStore.isRunning(this);
+
+        // Clear window at the top so the character's face stays visible.
+        FrameLayout hero = new FrameLayout(this);
+        content.addView(hero, new LinearLayout.LayoutParams(-1, dp(250)));
+
+        TextView formBadge = label(running ? "LEOPARD FORM  /  ONLINE" : "HUMAN FORM  /  STANDBY",
+                9, running ? 0xFF8CE8C2 : GOLD, true);
+        formBadge.setGravity(Gravity.CENTER);
+        formBadge.setPadding(dp(11), dp(6), dp(11), dp(6));
+        formBadge.setBackground(rounded(0xD90A111D, 0x664D6279, 20));
+        hero.addView(formBadge, new FrameLayout.LayoutParams(-2, -2,
+                Gravity.BOTTOM | Gravity.START));
+        lucciFormLabel = formBadge;
+        if (backdrop != null) backdrop.setActive(running);
 
         TextView heading = label("CONTROL CENTER", 20, WHITE, true);
         heading.setLetterSpacing(.035f);
@@ -266,32 +279,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams statusValueParams = new LinearLayout.LayoutParams(-1, -2);
         statusValueParams.topMargin = dp(6);
         status.addView(statusValue, statusValueParams);
-
-        // Dedicated character viewport: both forms are fitted inside this area,
-        // so the full illustration remains visible instead of being oversized
-        // behind unrelated panels or clipped by the screen edges.
-        FrameLayout hero = new FrameLayout(this);
-        hero.setBackground(rounded(0x33101D2D, 0x334D7192, 18));
-        hero.setClipToPadding(false);
-        LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, dp(292));
-        heroParams.topMargin = dp(12);
-        content.addView(hero, heroParams);
-
-        backdrop = new LucciBackdrop(this);
-        hero.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
-        backdrop.setActive(running);
-
-        TextView formBadge = label(running ? "LEOPARD FORM  /  ONLINE" : "HUMAN FORM  /  STANDBY",
-                9, running ? 0xFF8CE8C2 : GOLD, true);
-        formBadge.setGravity(Gravity.CENTER);
-        formBadge.setPadding(dp(11), dp(6), dp(11), dp(6));
-        formBadge.setBackground(rounded(0xD90A111D, 0x664D6279, 20));
-        FrameLayout.LayoutParams badgeParams =
-                new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        badgeParams.topMargin = dp(10);
-        hero.addView(formBadge, badgeParams);
-        lucciFormLabel = formBadge;
-        if (backdrop != null) backdrop.setActive(running);
 
         activationButton = new EnergyButton(this);
         activationButton.setActive(running);
@@ -724,10 +711,10 @@ public class MainActivity extends Activity {
                 scratch.setColor(0xE600050D);
                 canvas.drawPath(cut, scratch);
                 scratch.setStrokeWidth(dp(1.45f));
-                scratch.setColor(0xD0A88BCB);
+                scratch.setColor(0xD04C7DFF);
                 canvas.drawPath(cut, scratch);
                 scratch.setStrokeWidth(dp(.75f));
-                scratch.setColor(0xA8E4D8F2);
+                scratch.setColor(0xA8DCE6F5);
                 canvas.save();
                 canvas.translate(-dp(1), -dp(1));
                 canvas.drawPath(cut, scratch);
@@ -846,164 +833,6 @@ public class MainActivity extends Activity {
                 canvas.drawCircle(x, y, i % 4 == 0 ? dp(1.5f) : dp(1f), paint);
             }
             postInvalidateDelayed(900L);
-        }
-    }
-
-    private final class LucciBackdrop extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final Bitmap human;
-        private final Bitmap hybrid;
-        private boolean active;
-        private boolean splashMode;
-        private float hybridMix;
-        private float cameraPhase;
-        private ValueAnimator transitionAnimator;
-        private ValueAnimator splashAnimator;
-
-        LucciBackdrop(Activity context) {
-            super(context);
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inScaled = false;
-            options.inPreferredConfig = Bitmap.Config.ARGB_8888;
-            // Use the dedicated clean portrait assets. The former brand-sheet crops
-            // included the large LUCCI / SERVER SCANNER lettering in the artwork.
-            human = BitmapFactory.decodeResource(getResources(),
-                    R.drawable.lucci_portrait_art, options);
-            Bitmap decodedHybrid = BitmapFactory.decodeResource(getResources(),
-                    R.drawable.lucci_hybrid_active, options);
-            hybrid = removeHybridCornerLabel(decodedHybrid);
-            setLayerType(View.LAYER_TYPE_HARDWARE, null);
-            setWillNotDraw(false);
-        }
-
-        private Bitmap removeHybridCornerLabel(Bitmap bitmap) {
-            if (bitmap == null) return null;
-            // Resource bitmaps are immutable. Draw only on a mutable ARGB copy so
-            // Canvas(bitmap) cannot throw IllegalStateException during app startup.
-            Bitmap editable = bitmap.copy(Bitmap.Config.ARGB_8888, true);
-            if (editable == null) return bitmap;
-            if (bitmap != editable && !bitmap.isRecycled()) bitmap.recycle();
-
-            // The small CP0 stamp is baked into the top-right background of this asset.
-            Canvas c = new Canvas(editable);
-            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            p.setShader(new LinearGradient(editable.getWidth() * .68f, 0f,
-                    editable.getWidth(), editable.getHeight() * .16f,
-                    new int[]{0x00101A35, 0xCC101A35, 0xEE101A35},
-                    null, Shader.TileMode.CLAMP));
-            c.drawRect(editable.getWidth() * .70f, 0f, editable.getWidth(),
-                    editable.getHeight() * .15f, p);
-            p.setShader(null);
-            return editable;
-        }
-
-        void setActive(boolean value) {
-            if (active == value) return;
-            active = value;
-            if (transitionAnimator != null) transitionAnimator.cancel();
-            float target = value ? 1f : 0f;
-            transitionAnimator = ValueAnimator.ofFloat(hybridMix, target);
-            transitionAnimator.setDuration(760L);
-            transitionAnimator.setInterpolator(new DecelerateInterpolator());
-            transitionAnimator.addUpdateListener(a -> {
-                hybridMix = (Float) a.getAnimatedValue();
-                invalidate();
-            });
-            transitionAnimator.start();
-        }
-
-        void setSplashMode(boolean value) {
-            splashMode = value;
-            if (splashAnimator != null) {
-                splashAnimator.cancel();
-                splashAnimator = null;
-            }
-            if (value) {
-                splashAnimator = ValueAnimator.ofFloat(0f, 1f);
-                splashAnimator.setDuration(3600L);
-                splashAnimator.setRepeatCount(ValueAnimator.INFINITE);
-                splashAnimator.setRepeatMode(ValueAnimator.REVERSE);
-                splashAnimator.addUpdateListener(a -> {
-                    cameraPhase = (Float) a.getAnimatedValue();
-                    invalidate();
-                });
-                splashAnimator.start();
-            }
-            invalidate();
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float w = getWidth();
-            float h = getHeight();
-            if (w <= 0f || h <= 0f) return;
-
-            if (splashMode) {
-                float zoom = 1f;
-                drawCover(canvas, human, zoom, 255);
-                paint.setShader(new LinearGradient(0f, 0f, 0f, h,
-                        new int[]{0x42030918, 0x06030918, 0x2A030912, 0x92030912},
-                        new float[]{0f, .40f, .72f, 1f}, Shader.TileMode.CLAMP));
-                canvas.drawRect(0f, 0f, w, h, paint);
-                paint.setShader(null);
-                drawSplashParticles(canvas, w, h);
-                if (splashAnimator != null && splashAnimator.isRunning()) {
-                    postInvalidateDelayed(32L);
-                }
-                return;
-            }
-
-            // Crossfade the two full-screen illustrations; standby always resolves to human.
-            if (hybridMix < .999f) drawCover(canvas, human, 1f, Math.round(255f * (1f - hybridMix)));
-            if (hybridMix > .001f) drawCover(canvas, hybrid, 1f, Math.round(255f * hybridMix));
-
-            paint.setShader(new LinearGradient(0f, 0f, 0f, h,
-                    new int[]{0x66030916, 0x30030916, 0x4D030912, 0xA8030912},
-                    new float[]{0f, .36f, .68f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRect(0f, 0f, w, h, paint);
-            paint.setShader(null);
-
-            if (transitionAnimator != null && transitionAnimator.isRunning()) {
-                postInvalidateDelayed(32L);
-            }
-        }
-
-        private void drawCover(Canvas canvas, Bitmap bitmap, float zoom, int alpha) {
-            if (bitmap == null || alpha <= 0) return;
-            float w = getWidth();
-            float h = getHeight();
-            // Fit the complete character inside the available screen bounds.
-            // The previous CENTER_CROP scale enlarged narrow portrait assets and
-            // cut off the head/body, especially on the hybrid-form image.
-            float scale = Math.min(w / bitmap.getWidth(), h / bitmap.getHeight()) * 0.96f;
-            float dw = bitmap.getWidth() * scale;
-            float dh = bitmap.getHeight() * scale;
-            float left = (w - dw) * .5f;
-            float top = (h - dh) * .5f;
-            paint.setShader(null);
-            paint.setColorFilter(null);
-            paint.setAlpha(Math.max(0, Math.min(255, alpha)));
-            canvas.drawBitmap(bitmap, null, new RectF(left, top, left + dw, top + dh), paint);
-            paint.setAlpha(255);
-        }
-
-        private void drawSplashParticles(Canvas canvas, float w, float h) {
-            paint.setStyle(Paint.Style.FILL);
-            for (int i = 0; i < 14; i++) {
-                float phase = cameraPhase * 2f * (float) Math.PI;
-                float x = (i * 71f + (float) Math.sin(phase + i) * dp(9) + w * .04f)
-                        % Math.max(1f, w);
-                float y = (h * (.16f + (i % 7) * .105f)
-                        + (float) Math.cos(phase * .7f + i) * dp(7));
-                paint.setColor(i % 3 == 0 ? 0x77D9B77B : 0x447DB8EE);
-                canvas.drawCircle(x, y, dp(i % 3 == 0 ? 1.7f : 1.1f), paint);
-            }
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            if (splashAnimator != null) splashAnimator.cancel();
-            if (transitionAnimator != null) transitionAnimator.cancel();
-            super.onDetachedFromWindow();
         }
     }
 
