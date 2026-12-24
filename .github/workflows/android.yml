@@ -4,7 +4,7 @@ on:
   push:
     branches: [ "main", "feat/match-stall-diagnostics", "feat/location-aware-server-catalog", "fix/vpn-lifecycle-location-capture", "feat/hybrid-lucci-ui" ]
   pull_request:
-    branches: [ "main", "feat/match-stall-diagnostics", "feat/location-aware-server-catalog" ]
+    branches: [ "main", "feat/match-stall-diagnostics", "feat/location-aware-server-catalog", "fix/vpn-lifecycle-location-capture" ]
   workflow_dispatch:
 
 permissions:
