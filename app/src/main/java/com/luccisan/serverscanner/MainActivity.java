@@ -849,9 +849,9 @@ public class MainActivity extends Activity {
             // included the large LUCCI / SERVER SCANNER lettering in the artwork.
             human = BitmapFactory.decodeResource(getResources(),
                     R.drawable.lucci_portrait_art, options);
-            hybrid = BitmapFactory.decodeResource(getResources(),
+            Bitmap decodedHybrid = BitmapFactory.decodeResource(getResources(),
                     R.drawable.lucci_hybrid_active, options);
-            hybrid = removeHybridCornerLabel(hybrid);
+            hybrid = removeHybridCornerLabel(decodedHybrid);
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
             setWillNotDraw(false);
         }
