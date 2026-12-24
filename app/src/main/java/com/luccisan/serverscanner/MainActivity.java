@@ -4,8 +4,14 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.LinearGradient;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
@@ -59,7 +65,7 @@ public class MainActivity extends Activity {
     private TextView activationLabel;
     private EnergyButton activationButton;
     private ToneGenerator tones;
-    private AnimatedBackdrop backdrop;
+    private LucciBackdrop backdrop;
     private final Runnable refreshTask = new Runnable() {
         @Override public void run() {
             refreshLiveValues();
@@ -98,28 +104,24 @@ public class MainActivity extends Activity {
     private void showSplash() {
         FrameLayout splash = new FrameLayout(this);
         splash.setBackgroundColor(BG);
-        AnimatedBackdrop glow = new AnimatedBackdrop(this);
+        LucciBackdrop glow = new LucciBackdrop(this);
         splash.addView(glow, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout stack = new LinearLayout(this);
         stack.setGravity(Gravity.CENTER);
         stack.setOrientation(LinearLayout.VERTICAL);
-        ImageView lucci = new ImageView(this);
-        lucci.setImageResource(R.drawable.lucci_brand);
-        lucci.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        stack.addView(lucci, new LinearLayout.LayoutParams(dp(230), dp(230)));
-        TextView brand = label("LUCCI", 30, WHITE, true);
-        brand.setLetterSpacing(.22f);
+        TextView brand = label("LUCCI", 34, WHITE, true);
+        brand.setLetterSpacing(.24f);
         stack.addView(brand);
-        TextView sub = label("SERVER SCANNER", 12, CYAN, true);
-        sub.setLetterSpacing(.24f);
+        TextView sub = label("SERVER SCANNER", 13, CYAN, true);
+        sub.setLetterSpacing(.28f);
         stack.addView(sub);
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -1);
         splash.addView(stack, p);
         setContentView(splash);
-        lucci.setAlpha(0f);
-        lucci.setScaleX(.94f);
-        lucci.setScaleY(.94f);
-        lucci.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(560)
+        stack.setAlpha(0f);
+        stack.setScaleX(.96f);
+        stack.setScaleY(.96f);
+        stack.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(650)
                 .setInterpolator(new DecelerateInterpolator()).start();
         handler.postDelayed(this::buildMainScreen, 720L);
     }
@@ -127,7 +129,7 @@ public class MainActivity extends Activity {
     private void buildMainScreen() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(BG);
-        backdrop = new AnimatedBackdrop(this);
+        backdrop = new LucciBackdrop(this);
         root.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout shell = new LinearLayout(this);
@@ -179,27 +181,14 @@ public class MainActivity extends Activity {
     }
 
     private void renderHome() {
-        LinearLayout hero = panel();
-        hero.setPadding(dp(14), dp(12), dp(14), dp(14));
-        TextView eyebrow = label("NETWORK INTELLIGENCE  /  01", 9, CYAN, true);
-        eyebrow.setLetterSpacing(.14f);
-        hero.addView(eyebrow);
-        ImageView portrait = new ImageView(this);
-        portrait.setImageResource(R.drawable.lucci_brand);
-        portrait.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams artParams = new LinearLayout.LayoutParams(-1, dp(180));
-        artParams.topMargin = dp(2);
-        hero.addView(portrait, artParams);
-        portrait.animate().translationY(-dp(4)).setDuration(2600).withEndAction(() ->
-                portrait.animate().translationY(0).setDuration(2600).start()).start();
-        TextView name = label("LUCCI SERVER SCANNER", 19, WHITE, true);
-        name.setLetterSpacing(.03f);
-        hero.addView(name);
-        TextView caption = label("MANUAL REGION CONTROL  •  PASSIVE DISCOVERY", 9, MUTED, true);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
-        cp.topMargin = dp(5);
-        hero.addView(caption, cp);
-        content.addView(hero);
+        TextView heroTitle = label("LUCCI SERVER SCANNER", 21, WHITE, true);
+        heroTitle.setLetterSpacing(.04f);
+        content.addView(heroTitle);
+        TextView heroCaption = label("MANUAL REGION CONTROL  •  PASSIVE DISCOVERY", 9, CYAN, true);
+        LinearLayout.LayoutParams hcp = new LinearLayout.LayoutParams(-1, -2);
+        hcp.topMargin = dp(5);
+        content.addView(heroCaption, hcp);
+        addGap(content, 8);
 
         LinearLayout status = panel();
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
@@ -244,42 +233,63 @@ public class MainActivity extends Activity {
     }
 
     private void renderRegions() {
-        TextView title = label("REGION SELECTOR", 19, WHITE, true);
-        content.addView(title);
+        content.addView(label("GLOBAL REGION SELECTOR", 19, WHITE, true));
         addGap(content, 4);
-        content.addView(label("ZOOM THE HOLOGRAPHIC GLOBE AND SELECT A REGION", 9, MUTED, true));
+        content.addView(label("ROTATING EARTH  /  DRAG TO ROTATE  •  PINCH TO ZOOM", 9, MUTED, true));
         GlobeView globe = new GlobeView(this);
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, dp(270));
-        gp.topMargin = dp(12);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, dp(340));
+        gp.topMargin = dp(10);
         content.addView(globe, gp);
-        TextView selected = label("SELECTED  /  " + regionName().toUpperCase(), 12, CYAN, true);
-        selected.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams selp = new LinearLayout.LayoutParams(-1, dp(42));
-        selp.topMargin = dp(8);
-        content.addView(selected, selp);
+
+        LinearLayout selectedCard = panel();
+        selectedCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(-1, -2);
+        scp.topMargin = dp(8);
+        content.addView(selectedCard, scp);
+        rowTitle(selectedCard, "CURRENT REGION", "MANUAL");
+        selectedCard.addView(label(regionName().toUpperCase(), 17, CYAN, true));
+
+        TextView optionsTitle = label("CHOOSE YOUR ROUTING REGION", 11, WHITE, true);
+        LinearLayout.LayoutParams otp = new LinearLayout.LayoutParams(-1, -2);
+        otp.topMargin = dp(14);
+        content.addView(optionsTitle, otp);
         regionChoice("MIDDLE EAST & NORTH AFRICA", "FRANKFURT", "frankfurt");
         regionChoice("EUROPE", "FRANKFURT", "frankfurt");
         regionChoice("EAST ASIA", "TOKYO", "tokyo");
         regionChoice("NORTH AMERICA", "OREGON", "oregon");
-        TextView note = label("Region choice is saved locally. Routing enforcement is not enabled in this UI build.", 10, MUTED, false);
+        TextView note = label("Region selection is saved locally. Actual traffic routing is not yet enabled.", 10, MUTED, false);
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
         np.topMargin = dp(10);
         content.addView(note, np);
     }
 
     private View regionChoice(String area, String serverRegion, String id) {
+        boolean selected = selectedRegion.equals(id);
         LinearLayout item = panel();
         item.setOrientation(LinearLayout.HORIZONTAL);
         item.setGravity(Gravity.CENTER_VERTICAL);
-        item.setPadding(dp(12), dp(11), dp(12), dp(11));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(58));
-        p.topMargin = dp(7);
-        TextView left = label(area, 10, WHITE, true);
-        item.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView right = label(serverRegion + ("frankfurt".equals(selectedRegion) && "frankfurt".equals(id)
-                || selectedRegion.equals(id) ? "  ✓" : ""), 11, selectedRegion.equals(id) ? CYAN : MUTED, true);
-        item.addView(right);
-        item.setOnClickListener(v -> chooseRegion(id));
+        item.setPadding(dp(14), dp(10), dp(14), dp(10));
+        item.setBackground(rounded(selected ? 0xDD102E52 : 0xCC101B2D,
+                selected ? CYAN : 0x664C7199, 15));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(66));
+        p.topMargin = dp(8);
+        LinearLayout textColumn = new LinearLayout(this);
+        textColumn.setOrientation(LinearLayout.VERTICAL);
+        textColumn.setGravity(Gravity.CENTER_VERTICAL);
+        item.addView(textColumn, new LinearLayout.LayoutParams(0, -1, 1f));
+        textColumn.addView(label(area, 11, WHITE, true));
+        TextView sub = label("Preferred match region", 9, MUTED, false);
+        LinearLayout.LayoutParams subp = new LinearLayout.LayoutParams(-1, -2);
+        subp.topMargin = dp(3);
+        textColumn.addView(sub, subp);
+        TextView badge = label((selected ? "SELECTED  " : "") + serverRegion + (selected ? "  ✓" : ""), 10,
+                selected ? CYAN : MUTED, true);
+        item.addView(badge);
+        item.setOnClickListener(v -> {
+            item.animate().scaleX(.985f).scaleY(.985f).setDuration(80).withEndAction(() ->
+                    item.animate().scaleX(1f).scaleY(1f).setDuration(120).start()).start();
+            chooseRegion(id);
+        });
         content.addView(item, p);
         return item;
     }
@@ -382,24 +392,26 @@ public class MainActivity extends Activity {
 
     private void renderNavigation() {
         nav.removeAllViews();
-        addNavItem("HOME", "⌂");
-        addNavItem("REGIONS", "◎");
-        addNavItem("SERVERS", "▤");
-        addNavItem("INFO", "ⓘ");
+        addNavItem("HOME", 0);
+        addNavItem("REGIONS", 1);
+        addNavItem("SERVERS", 2);
+        addNavItem("INFO", 3);
     }
 
-    private void addNavItem(String tab, String glyph) {
+    private void addNavItem(String tab, int iconType) {
         LinearLayout item = new LinearLayout(this);
         item.setGravity(Gravity.CENTER);
         item.setOrientation(LinearLayout.VERTICAL);
-        item.setPadding(dp(5), dp(3), dp(5), dp(2));
+        item.setPadding(dp(3), dp(4), dp(3), dp(3));
         boolean active = selectedTab.equals(tab);
-        TextView icon = label(glyph, 20, active ? CYAN : MUTED, true);
-        icon.setGravity(Gravity.CENTER);
-        item.addView(icon);
-        TextView text = label(tab, 8, active ? WHITE : MUTED, true);
-        text.setLetterSpacing(.08f);
-        item.addView(text);
+        NavGlyph icon = new NavGlyph(this, iconType, active);
+        item.addView(icon, new LinearLayout.LayoutParams(dp(25), dp(25)));
+        TextView text = label(tab, 9, active ? WHITE : 0xFF9DAFC5, true);
+        text.setGravity(Gravity.CENTER);
+        text.setLetterSpacing(.05f);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, dp(19));
+        tp.topMargin = dp(3);
+        item.addView(text, tp);
         nav.addView(item, new LinearLayout.LayoutParams(0, -1, 1f));
         item.setOnClickListener(v -> {
             selectedTab = tab;
@@ -453,6 +465,7 @@ public class MainActivity extends Activity {
             statusValue.setTextColor(running ? 0xFF83E0B0 : MUTED);
         }
         if (activationButton != null) activationButton.setActive(running);
+        if (backdrop != null) backdrop.setActive(running);
         if (activationLabel != null) activationLabel.setText(running ? "TAP TO DEACTIVATE" : "TAP TO ACTIVATE");
         if (running && connectedSince == 0L) connectedSince = System.currentTimeMillis();
         if (!running) connectedSince = 0L;
@@ -633,131 +646,361 @@ public class MainActivity extends Activity {
         }
     }
 
-    private final class EnergyButton extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final class LucciBackdrop extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Bitmap human;
+        private final Bitmap hybrid;
+        private long start = System.currentTimeMillis();
         private boolean active;
-        EnergyButton(Activity context) { super(context); setClickable(true); }
+        LucciBackdrop(Activity context) {
+            super(context);
+            human = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_portrait_art);
+            Bitmap source = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_brand);
+            Bitmap crop = null;
+            if (source != null) {
+                int cw = Math.min(source.getWidth(), (int)(source.getHeight() * .98f));
+                int left = Math.max(0, Math.min(source.getWidth() - cw, (int)(source.getWidth() * .28f)));
+                int ch = Math.min(source.getHeight(), (int)(source.getHeight() * .66f));
+                crop = Bitmap.createBitmap(source, left, 0, cw, ch);
+                source.recycle();
+            }
+            hybrid = crop;
+            setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        }
         void setActive(boolean value) { if (active != value) { active = value; invalidate(); } }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            float cx = getWidth()/2f, cy = getHeight()/2f;
-            float r = Math.min(cx, cy) - dp(7);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(2));
-            paint.setColor(active ? 0xFF5FE0B0 : BLUE);
-            canvas.drawCircle(cx, cy, r, paint);
-            paint.setStrokeWidth(dp(1));
-            paint.setColor(0x6675C7FF);
-            canvas.drawCircle(cx, cy, r - dp(9), paint);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setShader(new RadialGradient(cx, cy, r,
-                    new int[]{0xFF1D5CA0, 0xFF102B50, 0xFF091629}, null, Shader.TileMode.CLAMP));
-            canvas.drawCircle(cx, cy, r - dp(13), paint);
-            paint.setShader(null);
-            paint.setColor(WHITE);
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-            paint.setTextSize(dp(25));
-            canvas.drawText("⏻", cx, cy + dp(5), paint);
-            paint.setTextSize(dp(10));
-            canvas.drawText(active ? "DEACTIVATE" : "ACTIVATE", cx, cy + dp(31), paint);
+            float w=getWidth(), h=getHeight();
+            p.setShader(new LinearGradient(0,0,0,h,new int[]{0xFF050914,0xDD071323,0xF5050914},null,Shader.TileMode.CLAMP));
+            canvas.drawRect(0,0,w,h,p);
+            p.setShader(null);
+            Bitmap image = active && hybrid != null ? hybrid : human;
+            if (image != null) {
+                float phase=(System.currentTimeMillis()-start)/1000f;
+                float targetW=w*(active?1.10f:1.02f);
+                float targetH=h*(active?.82f:.88f);
+                float scale=Math.max(targetW/image.getWidth(),targetH/image.getHeight());
+                float dw=image.getWidth()*scale, dh=image.getHeight()*scale;
+                float bob=(float)Math.sin(phase*.62f)*dp(7);
+                float left=(w-dw)*.5f;
+                float top=(h-dh)*.43f+bob;
+                p.setAlpha(active?94:82);
+                if(active){
+                    ColorMatrix cm=new ColorMatrix(new float[]{
+                        1.15f,0,0,0,10, 0,1.0f,0,0,4, 0,0,1.28f,0,18, 0,0,0,1,0
+                    });
+                    p.setColorFilter(new ColorMatrixColorFilter(cm));
+                } else p.setColorFilter(null);
+                canvas.drawBitmap(image,null,new RectF(left,top,left+dw,top+dh),p);
+                p.setColorFilter(null);
+                p.setAlpha(255);
+                if(active) drawHybridAura(canvas,w,h,phase);
+            }
+            p.setShader(new LinearGradient(0,0,0,h,new int[]{0x77040A15,0x16040A15,0xCC040812},null,Shader.TileMode.CLAMP));
+            canvas.drawRect(0,0,w,h,p);
+            p.setShader(null);
+            postInvalidateDelayed(65L);
+        }
+        private void drawHybridAura(Canvas canvas,float w,float h,float phase){
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(2));
+            p.setColor(0x6675CFFF);
+            float pulse=(float)Math.sin(phase*2.1f)*dp(7);
+            canvas.drawOval(w*.08f,h*.12f,w*.92f,h*.83f,p);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0x2279AFFF);
+            canvas.drawCircle(w*.5f,h*.38f,dp(90)+pulse,p);
+            // Stylized leopard markings and awakened-eye glow reinforce the hybrid-state transition.
+            p.setColor(0x668FC7E8);
+            for(int i=0;i<24;i++){
+                float x=w*(.18f+(i%6)*.125f)+(float)Math.sin(phase+i)*dp(2);
+                float y=h*(.54f+(i/6)*.075f);
+                canvas.drawOval(x-dp(4),y-dp(2),x+dp(4),y+dp(3),p);
+            }
+            p.setColor(0x99FF4C62);
+            canvas.drawCircle(w*.56f,h*.295f,dp(3)+Math.max(0,pulse*.12f),p);
+            canvas.drawCircle(w*.65f,h*.29f,dp(3)+Math.max(0,pulse*.12f),p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(1));
+            p.setColor(0x8872CFFF);
+            for(int i=0;i<5;i++){
+                float y=h*(.48f+i*.055f);
+                canvas.drawArc(w*.12f,y,w*.36f,y+dp(40),205,95,false,p);
+                canvas.drawArc(w*.64f,y,w*.88f,y+dp(40),240,95,false,p);
+            }
+            p.setStyle(Paint.Style.FILL);
+        }
+    }
+
+    private final class EnergyButton extends View {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean active;
+        private long started=System.currentTimeMillis();
+        EnergyButton(Activity context){super(context);setClickable(true);setFocusable(true);}
+        void setActive(boolean value){if(active!=value){active=value;started=System.currentTimeMillis();invalidate();}}
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float cx=getWidth()/2f,cy=getHeight()/2f;
+            float r=Math.min(cx,cy)-dp(8);
+            float phase=(System.currentTimeMillis()-started)/1000f;
+            float pulse=(float)Math.sin(phase*2.4f)*dp(2);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(active?0x335FE5BC:0x332F91FF);
+            canvas.drawCircle(cx,cy,r+dp(7)+pulse,p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(2.5f));
+            p.setColor(active?0xFF62E8B9:0xFF49A7FF);
+            canvas.drawCircle(cx,cy,r,p);
+            p.setStrokeWidth(dp(1));
+            p.setColor(0x887DD9FF);
+            canvas.drawCircle(cx,cy,r-dp(8),p);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new RadialGradient(cx,cy,r,new int[]{0xFF1A4F82,0xFF102B4B,0xFF071321},null,Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx,cy,r-dp(13),p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(3));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setColor(active?0xFF83F0C9:0xFF8BD9FF);
+            canvas.drawArc(new RectF(cx-dp(29),cy-dp(29),cx+dp(29),cy+dp(29)),
+                    active?45:135,270,false,p);
+            canvas.drawLine(cx,cy-dp(32),cx,cy-dp(5),p);
+            p.setStyle(Paint.Style.FILL);
+            p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(dp(10));
+            p.setColor(WHITE);
+            canvas.drawText(active?"DEACTIVATE":"ACTIVATE",cx,cy+dp(48),p);
+            p.setTextSize(dp(8));
+            p.setColor(active?0xFF82F0C5:CYAN);
+            canvas.drawText(active?"LUCCI ONLINE":"LUCCI STANDBY",cx,cy+dp(62),p);
+            postInvalidateDelayed(45L);
+        }
+    }
+
+    private final class NavGlyph extends View {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int type;
+        private final boolean active;
+        NavGlyph(Activity context,int type,boolean active){super(context);this.type=type;this.active=active;}
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float w=getWidth(),h=getHeight(),cx=w/2f,cy=h/2f;
+            p.setColor(active?CYAN:0xFF91A4BF);
+            p.setStrokeWidth(dp(1.8f));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStyle(Paint.Style.STROKE);
+            Path path=new Path();
+            if(type==0){
+                path.moveTo(w*.16f,h*.48f);path.lineTo(cx,h*.16f);path.lineTo(w*.84f,h*.48f);
+                path.moveTo(w*.28f,h*.43f);path.lineTo(w*.28f,h*.84f);path.lineTo(w*.72f,h*.84f);path.lineTo(w*.72f,h*.43f);
+                canvas.drawPath(path,p);canvas.drawRect(w*.44f,h*.62f,w*.56f,h*.84f,p);
+            }else if(type==1){
+                canvas.drawCircle(cx,cy,Math.min(w,h)*.36f,p);
+                canvas.drawOval(w*.34f,h*.14f,w*.66f,h*.86f,p);
+                canvas.drawLine(w*.16f,cy,w*.84f,cy,p);
+                canvas.drawArc(w*.18f,h*.32f,w*.82f,h*.68f,0,180,false,p);
+            }else if(type==2){
+                canvas.drawRoundRect(w*.18f,h*.18f,w*.82f,h*.38f,dp(3),dp(3),p);
+                canvas.drawRoundRect(w*.18f,h*.44f,w*.82f,h*.64f,dp(3),dp(3),p);
+                canvas.drawRoundRect(w*.18f,h*.70f,w*.82f,h*.90f,dp(3),dp(3),p);
+            }else{
+                canvas.drawCircle(cx,cy,Math.min(w,h)*.38f,p);
+                p.setStyle(Paint.Style.FILL);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTypeface(Typeface.DEFAULT_BOLD);
+                p.setTextSize(dp(17));
+                canvas.drawText("i",cx,cy+dp(6),p);
+            }
         }
     }
 
     private final class GlobeView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final ScaleGestureDetector scaleDetector;
-        private float scale = 1f;
-        private float downX, downY;
-        private boolean moved;
-        GlobeView(Activity context) {
+        private final java.util.ArrayList<float[]> countryRings=new java.util.ArrayList<>();
+        private float zoom=1f,longitude=0f,latitude=.18f;
+        private float lastX,lastY,downX,downY;
+        private boolean dragging;
+        private long lastFrame=System.currentTimeMillis();
+        GlobeView(Activity context){
             super(context);
-            scaleDetector = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                @Override public boolean onScale(ScaleGestureDetector detector) {
-                    scale = Math.max(1f, Math.min(2.5f, scale * detector.getScaleFactor()));
-                    invalidate();
-                    return true;
+            setLayerType(View.LAYER_TYPE_SOFTWARE,null);
+            scaleDetector=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+                @Override public boolean onScale(ScaleGestureDetector d){
+                    zoom=Math.max(.85f,Math.min(2.2f,zoom*d.getScaleFactor()));invalidate();return true;
                 }
             });
+            loadCountryData();
         }
-        @Override protected void onDraw(Canvas canvas) {
+        private void loadCountryData(){
+            try{
+                java.io.InputStream in=getAssets().open("countries-110m.geojson");
+                java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+                byte[] buf=new byte[8192];int n;
+                while((n=in.read(buf))>0)out.write(buf,0,n);
+                in.close();
+                org.json.JSONObject root=new org.json.JSONObject(out.toString("UTF-8"));
+                org.json.JSONArray features=root.optJSONArray("features");
+                if(features==null)return;
+                for(int i=0;i<features.length();i++){
+                    org.json.JSONObject feature=features.optJSONObject(i);
+                    if(feature==null)continue;
+                    org.json.JSONObject geometry=feature.optJSONObject("geometry");
+                    if(geometry==null)continue;
+                    String type=geometry.optString("type","");
+                    org.json.JSONArray coords=geometry.optJSONArray("coordinates");
+                    if(coords==null)continue;
+                    if("Polygon".equals(type))addPolygon(coords);
+                    else if("MultiPolygon".equals(type)){
+                        for(int j=0;j<coords.length();j++){org.json.JSONArray poly=coords.optJSONArray(j);if(poly!=null)addPolygon(poly);}
+                    }
+                }
+            }catch(Exception ignored){countryRings.clear();}
+        }
+        private void addPolygon(org.json.JSONArray rings){
+            if(rings.length()==0)return;
+            org.json.JSONArray outer=rings.optJSONArray(0);
+            if(outer==null||outer.length()<4)return;
+            int step=Math.max(1,outer.length()/100);
+            java.util.ArrayList<Float> pts=new java.util.ArrayList<>();
+            for(int i=0;i<outer.length();i+=step){
+                org.json.JSONArray pair=outer.optJSONArray(i);
+                if(pair!=null&&pair.length()>=2){pts.add((float)pair.optDouble(0));pts.add((float)pair.optDouble(1));}
+            }
+            if(pts.size()>=6){
+                float[] ring=new float[pts.size()];
+                for(int i=0;i<pts.size();i++)ring[i]=pts.get(i);
+                countryRings.add(ring);
+            }
+        }
+        @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);
-            float cx = getWidth()/2f, cy = getHeight()/2f;
-            float radius = Math.min(getWidth(), getHeight()) * .40f * scale;
-            paint.setStyle(Paint.Style.FILL);
-            paint.setShader(new RadialGradient(cx, cy, radius,
-                    new int[]{0xFF102B4D, 0xFF07162C, 0xFF050D1B}, null, Shader.TileMode.CLAMP));
-            canvas.drawCircle(cx, cy, radius, paint);
-            paint.setShader(null);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1));
-            paint.setColor(0xFF2868A8);
-            canvas.drawCircle(cx, cy, radius, paint);
-            paint.setColor(0x5546B7FF);
-            canvas.drawOval(cx-radius*.42f, cy-radius, cx+radius*.42f, cy+radius, paint);
-            canvas.drawOval(cx-radius*.76f, cy-radius, cx+radius*.76f, cy+radius, paint);
-            canvas.drawOval(cx-radius, cy-radius*.35f, cx+radius, cy+radius*.35f, paint);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0x6644A8E8);
-            Path land = new Path();
-            land.moveTo(cx-radius*.72f, cy-radius*.25f);
-            land.lineTo(cx-radius*.52f, cy-radius*.52f);
-            land.lineTo(cx-radius*.24f, cy-radius*.46f);
-            land.lineTo(cx-radius*.12f, cy-radius*.18f);
-            land.lineTo(cx-radius*.33f, cy+radius*.02f);
-            land.lineTo(cx-radius*.42f, cy+radius*.38f);
-            land.lineTo(cx-radius*.62f, cy+radius*.22f);
-            land.close();
-            canvas.drawPath(land, paint);
-            Path asia = new Path();
-            asia.moveTo(cx+radius*.02f, cy-radius*.48f);
-            asia.lineTo(cx+radius*.46f, cy-radius*.53f);
-            asia.lineTo(cx+radius*.72f, cy-radius*.24f);
-            asia.lineTo(cx+radius*.57f, cy+radius*.04f);
-            asia.lineTo(cx+radius*.24f, cy+radius*.12f);
-            asia.lineTo(cx+radius*.08f, cy-radius*.10f);
-            asia.close();
-            canvas.drawPath(asia, paint);
-            drawMarker(canvas, cx-radius*.08f, cy-radius*.04f, "FRA", "frankfurt".equals(selectedRegion));
-            drawMarker(canvas, cx+radius*.62f, cy-radius*.08f, "TYO", "tokyo".equals(selectedRegion));
-            drawMarker(canvas, cx-radius*.58f, cy-radius*.16f, "OR", "oregon".equals(selectedRegion));
-            paint.setColor(CYAN);
-            paint.setTextSize(dp(9));
-            paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText("PINCH TO ZOOM  •  TAP A REGION", cx, getHeight()-dp(9), paint);
+            long now=System.currentTimeMillis();
+            if(!dragging)longitude+=.0032f;
+            float cx=getWidth()/2f,cy=getHeight()/2f;
+            float radius=Math.min(getWidth(),getHeight())*.405f*zoom;
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new RadialGradient(cx-radius*.22f,cy-radius*.28f,radius*1.45f,
+                    new int[]{0xFF174D78,0xFF0B2744,0xFF061426},null,Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx,cy,radius+dp(5),p);
+            p.setShader(null);
+            p.setColor(0xFF2D9BDA);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1.3f));
+            canvas.drawCircle(cx,cy,radius,p);
+            canvas.save();
+            Path clip=new Path();clip.addCircle(cx,cy,radius,Path.Direction.CW);canvas.clipPath(clip);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new RadialGradient(cx-radius*.25f,cy-radius*.32f,radius*1.4f,
+                    new int[]{0xFF174D72,0xFF0A2743,0xFF061426},null,Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx,cy,radius,p);p.setShader(null);
+            drawGraticule(canvas,cx,cy,radius);
+            for(float[] ring:countryRings)drawCountryRing(canvas,ring,cx,cy,radius);
+            drawMarkers(canvas,cx,cy,radius);
+            canvas.restore();
+            p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTextSize(dp(9));p.setColor(CYAN);
+            canvas.drawText(countryRings.isEmpty()?"COUNTRY DATA UNAVAILABLE":"NATURAL EARTH  /  COUNTRY BORDERS",cx,getHeight()-dp(8),p);
+            postInvalidateDelayed(45L);
         }
-        private void drawMarker(Canvas c, float x, float y, String text, boolean active) {
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(active ? 0xFF71D5FF : 0xFF318BFF);
-            c.drawCircle(x, y, dp(active ? 6 : 4), paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1));
-            paint.setColor(0x8871D5FF);
-            c.drawCircle(x, y, dp(active ? 11 : 8), paint);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setTextSize(dp(8));
-            paint.setTypeface(Typeface.DEFAULT_BOLD);
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setColor(WHITE);
-            c.drawText(text, x, y-dp(13), paint);
+        private float[] project(float latDeg,float lonDeg,float cx,float cy,float r){
+            double lat=Math.toRadians(latDeg),dlon=Math.toRadians(lonDeg)-longitude;
+            double cl=Math.cos(lat),sl=Math.sin(lat),cp=Math.cos(latitude),sp=Math.sin(latitude);
+            double x=cl*Math.sin(dlon);
+            double y=sl*cp-cl*Math.cos(dlon)*sp;
+            double z=sl*sp+cl*Math.cos(dlon)*cp;
+            return new float[]{(float)(cx+r*x),(float)(cy-r*y),(float)z};
         }
-        @Override public boolean onTouchEvent(MotionEvent event) {
-            scaleDetector.onTouchEvent(event);
-            if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                downX = event.getX(); downY = event.getY(); moved = false; return true;
+        private void drawCountryRing(Canvas canvas,float[] ring,float cx,float cy,float r){
+            Path path=new Path();boolean started=false;int visible=0;
+            for(int i=0;i+1<ring.length;i+=2){
+                float[] q=project(ring[i+1],ring[i],cx,cy,r);
+                if(q[2]>=-0.015f){
+                    if(!started){path.moveTo(q[0],q[1]);started=true;}else path.lineTo(q[0],q[1]);
+                    visible++;
+                }else if(started){path.close();started=false;}
             }
-            if (event.getAction() == MotionEvent.ACTION_MOVE) {
-                if (Math.abs(event.getX()-downX) > dp(8) || Math.abs(event.getY()-downY) > dp(8)) moved = true;
-                return true;
+            if(visible<3)return;
+            path.close();
+            p.setStyle(Paint.Style.FILL);p.setColor(0x663A86A9);canvas.drawPath(path,p);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(.55f));p.setColor(0xAA78C9E8);canvas.drawPath(path,p);
+        }
+        private void drawGraticule(Canvas canvas,float cx,float cy,float r){
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(.65f));p.setColor(0x3D8DD8FF);
+            for(int lat=-60;lat<=60;lat+=30){
+                Path line=new Path();boolean first=true;
+                for(int lon=-180;lon<=180;lon+=4){
+                    float[] q=project(lat,lon,cx,cy,r);
+                    if(q[2]>=0){if(first){line.moveTo(q[0],q[1]);first=false;}else line.lineTo(q[0],q[1]);}
+                    else first=true;
+                }
+                canvas.drawPath(line,p);
             }
-            if (event.getAction() == MotionEvent.ACTION_UP && !moved && !scaleDetector.isInProgress()) {
-                float x = event.getX()/Math.max(1f,getWidth());
-                if (x < .38f) chooseRegion("oregon");
-                else if (x > .66f) chooseRegion("tokyo");
-                else chooseRegion("frankfurt");
-                return true;
+            for(int lon=-150;lon<180;lon+=30){
+                Path line=new Path();boolean first=true;
+                for(int lat=-88;lat<=88;lat+=3){
+                    float[] q=project(lat,lon,cx,cy,r);
+                    if(q[2]>=0){if(first){line.moveTo(q[0],q[1]);first=false;}else line.lineTo(q[0],q[1]);}
+                    else first=true;
+                }
+                canvas.drawPath(line,p);
+            }
+        }
+        private void drawMarkers(Canvas canvas,float cx,float cy,float r){
+            drawMarker(canvas,50.11f,8.68f,"FRA","frankfurt",cx,cy,r);
+            drawMarker(canvas,35.68f,139.69f,"TYO","tokyo",cx,cy,r);
+            drawMarker(canvas,45.52f,-122.68f,"OR","oregon",cx,cy,r);
+        }
+        private void drawMarker(Canvas canvas,float lat,float lon,String label,String id,float cx,float cy,float r){
+            float[] q=project(lat,lon,cx,cy,r);
+            if(q[2]<.03f)return;
+            boolean selected=selectedRegion.equals(id);
+            p.setStyle(Paint.Style.FILL);p.setColor(selected?0xFF8AF0FF:0xFF3D9BFF);
+            canvas.drawCircle(q[0],q[1],dp(selected?4.5f:3),p);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(0x9975D8FF);
+            canvas.drawCircle(q[0],q[1],dp(selected?9:6),p);
+            p.setStyle(Paint.Style.FILL);p.setTextSize(dp(8));p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTextAlign(Paint.Align.CENTER);p.setColor(WHITE);
+            canvas.drawText(label,q[0],q[1]-dp(10),p);
+        }
+        @Override public boolean onTouchEvent(MotionEvent e){
+            scaleDetector.onTouchEvent(e);
+            switch(e.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:
+                    lastX=downX=e.getX();lastY=downY=e.getY();dragging=false;return true;
+                case MotionEvent.ACTION_POINTER_DOWN:return true;
+                case MotionEvent.ACTION_MOVE:
+                    if(e.getPointerCount()==1&&!scaleDetector.isInProgress()){
+                        float dx=e.getX()-lastX,dy=e.getY()-lastY;
+                        if(Math.abs(e.getX()-downX)+Math.abs(e.getY()-downY)>dp(6))dragging=true;
+                        longitude-=dx/(Math.max(1f,getWidth())*.52f);
+                        latitude=Math.max(-1.15f,Math.min(1.15f,latitude+dy/(Math.max(1f,getHeight())*.65f)));
+                        lastX=e.getX();lastY=e.getY();invalidate();
+                    }return true;
+                case MotionEvent.ACTION_UP:
+                    if(!dragging&&!scaleDetector.isInProgress()){
+                        float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(getWidth(),getHeight())*.405f*zoom;
+                        if(Math.hypot(e.getX()-cx,e.getY()-cy)<r){
+                            chooseNearestRegion(e.getX(),e.getY(),cx,cy,r);
+                        }
+                    }
+                    dragging=false;return true;
+                case MotionEvent.ACTION_CANCEL:dragging=false;return true;
             }
             return true;
         }
+        private void chooseNearestRegion(float x,float y,float cx,float cy,float r){
+            String best=null;double distance=Double.MAX_VALUE;
+            String[] ids={"frankfurt","tokyo","oregon"};
+            float[][] coords={{50.11f,8.68f},{35.68f,139.69f},{45.52f,-122.68f}};
+            for(int i=0;i<ids.length;i++){
+                float[] q=project(coords[i][0],coords[i][1],cx,cy,r);
+                if(q[2]<0)continue;
+                double d=Math.hypot(q[0]-x,q[1]-y);
+                if(d<distance){distance=d;best=ids[i];}
+            }
+            if(best!=null&&distance<dp(36))chooseRegion(best);
+        }
     }
+
 }
