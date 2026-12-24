@@ -181,8 +181,12 @@ public class MainActivity extends Activity {
         private void buildMainScreen() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(BG);
-        backdrop = new LucciBackdrop(this);
-        root.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
+        // Keep the atmospheric layer subtle; the character artwork is mounted
+        // inside the dedicated hero viewport on the home page, not behind the whole UI.
+        root.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF09182A, 0xFF050912, 0xFF03070D}));
+        backdrop = null;
 
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
@@ -263,17 +267,19 @@ public class MainActivity extends Activity {
         statusValueParams.topMargin = dp(6);
         status.addView(statusValue, statusValueParams);
 
-        // Keep the former hero area as a transparent spacer. Lucci is now drawn
-        // once in the full-screen backdrop so neither form is trapped in a card.
+        // Dedicated character viewport: both forms are fitted inside this area,
+        // so the full illustration remains visible instead of being oversized
+        // behind unrelated panels or clipped by the screen edges.
         FrameLayout hero = new FrameLayout(this);
-        hero.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-        if (Build.VERSION.SDK_INT >= 21) {
-            hero.setClipToOutline(false);
-            hero.setElevation(0f);
-        }
-        LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, dp(264));
+        hero.setBackground(rounded(0x33101D2D, 0x334D7192, 18));
+        hero.setClipToPadding(false);
+        LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, dp(292));
         heroParams.topMargin = dp(12);
         content.addView(hero, heroParams);
+
+        backdrop = new LucciBackdrop(this);
+        hero.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
+        backdrop.setActive(running);
 
         TextView formBadge = label(running ? "LEOPARD FORM  /  ONLINE" : "HUMAN FORM  /  STANDBY",
                 9, running ? 0xFF8CE8C2 : GOLD, true);
