@@ -218,6 +218,9 @@ public class MainActivity extends Activity {
         private void renderPage() {
         if (content == null) return;
         content.removeAllViews();
+        lucciHero = null;
+        activationButton = null;
+        statusValue = null;
         if ("HOME".equals(selectedTab)) renderHome();
         else if ("REGIONS".equals(selectedTab)) renderRegions();
         else renderInfo();
@@ -225,54 +228,103 @@ public class MainActivity extends Activity {
     }
 
     private void renderHome() {
-        TextView heroTitle = label("LUCCI SERVER SCANNER", 21, WHITE, true);
-        heroTitle.setLetterSpacing(.04f);
-        content.addView(heroTitle);
-        TextView heroCaption = label("MANUAL REGION CONTROL  •  PASSIVE DISCOVERY", 9, CYAN, true);
-        LinearLayout.LayoutParams hcp = new LinearLayout.LayoutParams(-1, -2);
-        hcp.topMargin = dp(5);
-        content.addView(heroCaption, hcp);
-        addGap(content, 8);
+        boolean running = ObservedEndpointStore.isRunning(this);
+
+        TextView heading = label("CONTROL CENTER", 20, WHITE, true);
+        heading.setLetterSpacing(.035f);
+        content.addView(heading);
+        TextView caption = label("LIVE DISCOVERY  •  MANUAL REGION PREFERENCE", 9, GOLD, true);
+        caption.setLetterSpacing(.08f);
+        LinearLayout.LayoutParams captionParams = new LinearLayout.LayoutParams(-1, -2);
+        captionParams.topMargin = dp(3);
+        content.addView(caption, captionParams);
 
         LinearLayout status = panel();
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
-        sp.topMargin = dp(12);
-        content.addView(status, sp);
-        rowTitle(status, "SYSTEM STATUS", "LIVE");
-        statusValue = label("CHECKING ENGINE…", 13, CYAN, true);
-        LinearLayout.LayoutParams svp = new LinearLayout.LayoutParams(-1, -2);
-        svp.topMargin = dp(8);
-        status.addView(statusValue, svp);
+        status.setPadding(dp(14), dp(11), dp(14), dp(11));
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+        statusParams.topMargin = dp(13);
+        content.addView(status, statusParams);
+        rowTitle(status, "ENGINE STATUS", running ? "ACTIVE" : "STANDBY");
+        statusValue = label(running ? "●  DISCOVERY RUNNING" : "○  READY TO ACTIVATE",
+                12, running ? 0xFF83E0B0 : 0xFFD1D9E4, true);
+        LinearLayout.LayoutParams statusValueParams = new LinearLayout.LayoutParams(-1, -2);
+        statusValueParams.topMargin = dp(6);
+        status.addView(statusValue, statusValueParams);
+
+        FrameLayout hero = new FrameLayout(this);
+        hero.setBackground(rounded(0xF2070D17, 0x66465B73, 21));
+        if (Build.VERSION.SDK_INT >= 21) {
+            hero.setClipToOutline(true);
+            hero.setElevation(dp(2));
+        }
+        LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, dp(264));
+        heroParams.topMargin = dp(12);
+        content.addView(hero, heroParams);
+
+        ImageView artwork = new ImageView(this);
+        artwork.setImageResource(running
+                ? R.drawable.lucci_hybrid_active
+                : R.drawable.lucci_portrait_art);
+        artwork.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        artwork.setAdjustViewBounds(false);
+        artwork.setPadding(dp(5), dp(5), dp(5), dp(5));
+        FrameLayout.LayoutParams artworkParams =
+                new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER);
+        hero.addView(artwork, artworkParams);
+        lucciHero = artwork;
+        lastHeroActive = running;
+
+        TextView formBadge = label(running ? "LEOPARD FORM  /  ONLINE" : "HUMAN FORM  /  STANDBY",
+                9, running ? 0xFF8CE8C2 : GOLD, true);
+        formBadge.setGravity(Gravity.CENTER);
+        formBadge.setPadding(dp(11), dp(6), dp(11), dp(6));
+        formBadge.setBackground(rounded(0xE90A111D, 0x664D6279, 20));
+        FrameLayout.LayoutParams badgeParams =
+                new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        badgeParams.topMargin = dp(10);
+        hero.addView(formBadge, badgeParams);
 
         activationButton = new EnergyButton(this);
-        activationButton.setOnClickListener(v -> { playTone(); toggleEngine(); });
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(172), dp(172));
-        ap.gravity = Gravity.CENTER_HORIZONTAL;
-        ap.topMargin = dp(15);
-        content.addView(activationButton, ap);
-        activationLabel = label("VPN ENGINE CONTROL", 9, MUTED, true);
+        activationButton.setActive(running);
+        activationButton.setOnClickListener(v -> {
+            playTone();
+            toggleEngine();
+        });
+        LinearLayout.LayoutParams activationParams =
+                new LinearLayout.LayoutParams(dp(132), dp(132));
+        activationParams.gravity = Gravity.CENTER_HORIZONTAL;
+        activationParams.topMargin = dp(9);
+        content.addView(activationButton, activationParams);
+
+        activationLabel = label(running ? "TAP TO DEACTIVATE" : "TAP TO ACTIVATE",
+                9, MUTED, true);
         activationLabel.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
-        alp.topMargin = dp(5);
-        content.addView(activationLabel, alp);
+        LinearLayout.LayoutParams activationLabelParams =
+                new LinearLayout.LayoutParams(-1, -2);
+        activationLabelParams.topMargin = dp(2);
+        content.addView(activationLabel, activationLabelParams);
 
         LinearLayout metrics = new LinearLayout(this);
         metrics.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);
-        mp.topMargin = dp(13);
-        content.addView(metrics, mp);
-        metrics.addView(metric("SELECTED REGION", regionName(), 0), new LinearLayout.LayoutParams(0, dp(76), 1f));
-        metrics.addView(metric("SERVERS FOUND", discoveredCount(), 0), new LinearLayout.LayoutParams(0, dp(76), 1f));
+        LinearLayout.LayoutParams metricsParams =
+                new LinearLayout.LayoutParams(-1, -2);
+        metricsParams.topMargin = dp(14);
+        content.addView(metrics, metricsParams);
+        metrics.addView(metric("SELECTED REGION", regionName(), 0),
+                new LinearLayout.LayoutParams(0, dp(78), 1f));
+        metrics.addView(metric("SERVERS FOUND", discoveredCount(), 0),
+                new LinearLayout.LayoutParams(0, dp(78), 1f));
+
         LinearLayout metrics2 = new LinearLayout(this);
         metrics2.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams m2p = new LinearLayout.LayoutParams(-1, -2);
-        m2p.topMargin = dp(8);
-        content.addView(metrics2, m2p);
-        metrics2.addView(metric("CONNECTION TIME", "00:00", 1), new LinearLayout.LayoutParams(0, dp(76), 1f));
-        metrics2.addView(metric("NETWORK SPEED", NetworkSpeedMonitor.getDisplayValue(), 2), new LinearLayout.LayoutParams(0, dp(84), 1f));
-        regionValue = null;
-        serverCountValue = null;
-        connectionTimeValue = null;
+        LinearLayout.LayoutParams metrics2Params =
+                new LinearLayout.LayoutParams(-1, -2);
+        metrics2Params.topMargin = dp(8);
+        content.addView(metrics2, metrics2Params);
+        metrics2.addView(metric("CONNECTION TIME", connectionDuration(), 1),
+                new LinearLayout.LayoutParams(0, dp(78), 1f));
+        metrics2.addView(metric("NETWORK SPEED", NetworkSpeedMonitor.getDisplayValue(), 2),
+                new LinearLayout.LayoutParams(0, dp(78), 1f));
     }
 
     private void renderRegions() {
@@ -541,6 +593,12 @@ public class MainActivity extends Activity {
         }
         if (activationButton != null) activationButton.setActive(running);
         if (backdrop != null) backdrop.setActive(running);
+        if (lucciHero != null && lastHeroActive != running) {
+            lastHeroActive = running;
+            lucciHero.setImageResource(running
+                    ? R.drawable.lucci_hybrid_active
+                    : R.drawable.lucci_portrait_art);
+        }
         if (activationLabel != null) activationLabel.setText(running ? "TAP TO DEACTIVATE" : "TAP TO ACTIVATE");
         if (downloadSpeedInfoValue != null) downloadSpeedInfoValue.setText(NetworkSpeedMonitor.getDownloadValue());
         if (uploadSpeedInfoValue != null) uploadSpeedInfoValue.setText(NetworkSpeedMonitor.getUploadValue());
