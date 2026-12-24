@@ -417,7 +417,7 @@ public class DnsMonitorVpnService extends VpnService {
 
     private void stopMonitor() {
         running = false;
-        stopBackgroundLocationCapture();
+
         MatchServerTracker.cancelFallbackTest(this, "تم إيقاف محرك VPN");
         stopEngineResources();
         ObservedEndpointStore.setState(this, false, "المراقبة متوقفة");
@@ -444,7 +444,7 @@ public class DnsMonitorVpnService extends VpnService {
         if (running || vpnInterface != null || socksServer != null) {
             stopMonitor();
         } else {
-            stopBackgroundLocationCapture();
+
         }
         super.onDestroy();
     }
