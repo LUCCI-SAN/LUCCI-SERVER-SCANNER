@@ -804,9 +804,26 @@ public class MainActivity extends Activity {
             options.inScaled = false;
             options.inPreferredConfig = Bitmap.Config.RGB_565;
             human = BitmapFactory.decodeResource(getResources(),
-                    R.drawable.lucci_human_wallpaper, options);
-            hybrid = BitmapFactory.decodeResource(getResources(),
-                    R.drawable.lucci_hybrid_wallpaper, options);
+                    R.drawable.lucci_portrait_art, options);
+            Bitmap brandArtwork = BitmapFactory.decodeResource(getResources(),
+                    R.drawable.lucci_brand, options);
+            Bitmap hybridArtwork = null;
+            if (brandArtwork != null) {
+                // Build a portrait hybrid crop from the large brand artwork instead of
+                // stretching the old 192x288 hybrid thumbnail across the entire display.
+                int cropWidth = Math.min(brandArtwork.getWidth(),
+                        Math.round(brandArtwork.getHeight() * .462f));
+                int cropLeft = Math.min(250,
+                        Math.max(0, brandArtwork.getWidth() - cropWidth));
+                Bitmap crop = Bitmap.createBitmap(brandArtwork, cropLeft, 0,
+                        cropWidth, brandArtwork.getHeight());
+                hybridArtwork = Bitmap.createScaledBitmap(crop, 512, 1108, true);
+                if (crop != hybridArtwork) crop.recycle();
+                if (brandArtwork != hybridArtwork) brandArtwork.recycle();
+            }
+            hybrid = hybridArtwork != null ? hybridArtwork
+                    : BitmapFactory.decodeResource(getResources(),
+                            R.drawable.lucci_hybrid_active, options);
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
             setWillNotDraw(false);
         }
