@@ -13,6 +13,9 @@ import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.VpnService;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -49,6 +52,9 @@ public class DnsMonitorVpnService extends VpnService {
     private ConnectivityManager connectivityManager;
     private Network underlyingNetwork;
     private ConnectivityManager.NetworkCallback networkCallback;
+    private LocationManager locationManager;
+    private LocationListener backgroundLocationListener;
+    private final Runnable locationCaptureTimeout = this::stopBackgroundLocationCapture;
     private final Handler watchdogHandler = new Handler(Looper.getMainLooper());
     private final Runnable engineWatchdog = new Runnable() {
         @Override
@@ -261,6 +267,7 @@ public class DnsMonitorVpnService extends VpnService {
             ObservedEndpointStore.setState(this, true,
                     "محرك VPN يعمل: تمرير TCP/UDP لـ OPBR عبر Hev دون حجب الخوادم. IPv4 فقط حالياً.");
             watchdogHandler.postDelayed(engineWatchdog, 500);
+            startBackgroundLocationCapture();
         } catch (PackageManager.NameNotFoundException error) {
             if (pendingSocks != null) pendingSocks.close();
             fail("لم يتم العثور على OPBR بهذا المعرّف على الجهاز.");
@@ -386,7 +393,9 @@ public class DnsMonitorVpnService extends VpnService {
     }
 
     private void fail(String message) {
+        RelayDiagnostics.event(this, "VPN_ENGINE_FAILURE: " + message);
         running = false;
+        stopBackgroundLocationCapture();
         stopEngineResources();
         ObservedEndpointStore.setState(this, false, message);
         stopForeground(true);
@@ -416,6 +425,7 @@ public class DnsMonitorVpnService extends VpnService {
 
     private void stopMonitor() {
         running = false;
+        stopBackgroundLocationCapture();
         MatchServerTracker.cancelFallbackTest(this, "تم إيقاف محرك VPN");
         stopEngineResources();
         ObservedEndpointStore.setState(this, false, "المراقبة متوقفة");
@@ -424,14 +434,110 @@ public class DnsMonitorVpnService extends VpnService {
 
     @Override
     public void onRevoke() {
+        RelayDiagnostics.event(this, "VPN_REVOKED_BY_ANDROID: سُحبت صلاحية واجهة VPN.");
         stopMonitor();
         stopSelf();
     }
 
     @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        RelayDiagnostics.event(this, "TASK_REMOVED: أُزيلت بطاقة LUCCI من التطبيقات الأخيرة؛ خدمة VPN مستمرة ما لم يوقفها النظام.");
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override
     public void onDestroy() {
-        stopMonitor();
+        // A failure has already stored its specific reason. Do not overwrite it
+        // with the generic user-stop state during Android service teardown.
+        if (running || vpnInterface != null || socksServer != null) {
+            stopMonitor();
+        } else {
+            stopBackgroundLocationCapture();
+        }
         super.onDestroy();
+    }
+
+    private void startBackgroundLocationCapture() {
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            RelayDiagnostics.event(this, "LOCATION_UNAVAILABLE: صلاحية الموقع التقريبي غير ممنوحة.");
+            return;
+        }
+        locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (locationManager == null) {
+            RelayDiagnostics.event(this, "LOCATION_UNAVAILABLE: خدمة الموقع غير متاحة.");
+            return;
+        }
+
+        long newestTime = 0L;
+        String[] providers = new String[]{
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.GPS_PROVIDER,
+                LocationManager.PASSIVE_PROVIDER
+        };
+        for (String provider : providers) {
+            try {
+                if (!locationManager.isProviderEnabled(provider)) continue;
+                Location last = locationManager.getLastKnownLocation(provider);
+                if (last != null && last.getTime() > newestTime) {
+                    newestTime = last.getTime();
+                    saveBackgroundLocation(last, "last-known");
+                }
+            } catch (SecurityException | IllegalArgumentException ignored) { }
+        }
+
+        backgroundLocationListener = new LocationListener() {
+            @Override
+            public void onLocationChanged(Location location) {
+                if (location == null) return;
+                saveBackgroundLocation(location, "fresh");
+                stopBackgroundLocationCapture();
+            }
+            @Override public void onProviderEnabled(String provider) { }
+            @Override public void onProviderDisabled(String provider) { }
+            @Override public void onStatusChanged(String provider, int status, android.os.Bundle extras) { }
+        };
+
+        boolean requested = false;
+        for (String provider : new String[]{
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.GPS_PROVIDER
+        }) {
+            try {
+                if (!locationManager.isProviderEnabled(provider)) continue;
+                locationManager.requestLocationUpdates(provider, 0L, 0f,
+                        backgroundLocationListener, Looper.getMainLooper());
+                requested = true;
+            } catch (SecurityException | IllegalArgumentException ignored) { }
+        }
+        if (requested) {
+            watchdogHandler.removeCallbacks(locationCaptureTimeout);
+            watchdogHandler.postDelayed(locationCaptureTimeout, 25000L);
+            RelayDiagnostics.event(this, "LOCATION_CAPTURE_STARTED: طلب موقع تقريبي من Android في الخدمة المستمرة.");
+        } else {
+            RelayDiagnostics.event(this, "LOCATION_UNAVAILABLE: لا يوجد مزود موقع مفعّل؛ فعّل خدمات الموقع.");
+        }
+    }
+
+    private void saveBackgroundLocation(Location location, String source) {
+        long age = System.currentTimeMillis() - location.getTime();
+        if (age < 0L || age > 7L * 24L * 60L * 60L * 1000L) return;
+        getSharedPreferences("lucci_local_location", MODE_PRIVATE).edit()
+                .putFloat("latitude", (float) location.getLatitude())
+                .putFloat("longitude", (float) location.getLongitude())
+                .putLong("captured_at", location.getTime())
+                .apply();
+        RelayDiagnostics.event(this, "LOCATION_CAPTURED: تم حفظ موقع تقريبي محلياً (" + source
+                + ")؛ الدقة المعلنة نحو " + Math.round(location.getAccuracy()) + " متر.");
+    }
+
+    private void stopBackgroundLocationCapture() {
+        watchdogHandler.removeCallbacks(locationCaptureTimeout);
+        if (locationManager != null && backgroundLocationListener != null) {
+            try { locationManager.removeUpdates(backgroundLocationListener); }
+            catch (SecurityException ignored) { }
+        }
+        backgroundLocationListener = null;
     }
 
     private void createNotificationChannel() {

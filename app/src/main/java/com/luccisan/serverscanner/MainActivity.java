@@ -2,6 +2,8 @@ package com.luccisan.serverscanner;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -50,6 +52,7 @@ public class MainActivity extends Activity {
         window.setStatusBarColor(BG);
         window.setNavigationBarColor(BG);
         buildScreen();
+        restoreSavedLocation();
         refreshEngineStatus();
         refreshCatalog();
     }
@@ -57,7 +60,28 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        restoreSavedLocation();
         refreshEngineStatus();
+    }
+
+    private void restoreSavedLocation() {
+        android.content.SharedPreferences prefs =
+                getSharedPreferences("lucci_local_location", MODE_PRIVATE);
+        if (!prefs.contains("latitude") || !prefs.contains("longitude")) {
+            renderLocationStatus();
+            return;
+        }
+        long capturedAt = prefs.getLong("captured_at", 0L);
+        if (capturedAt <= 0L || System.currentTimeMillis() - capturedAt > 7L * 24L * 60L * 60L * 1000L) {
+            locationStatus.setText("موقع محفوظ قديم؛ جارٍ تحديثه عند تشغيل LUCCI.");
+            return;
+        }
+        Location saved = new Location("lucci-local-cache");
+        saved.setLatitude(prefs.getFloat("latitude", 0f));
+        saved.setLongitude(prefs.getFloat("longitude", 0f));
+        saved.setTime(capturedAt);
+        latestLocation = saved;
+        renderLocationStatus();
     }
 
     @Override
@@ -137,6 +161,12 @@ public class MainActivity extends Activity {
         page.addView(toggleButton, actionParams);
         toggleButton.setOnClickListener(v -> toggleEngine());
 
+        Button diagnosticButton = button("نسخ التقرير التشخيصي", false);
+        LinearLayout.LayoutParams diagnosticParams = lp(-1, 46);
+        diagnosticParams.topMargin = dp(9);
+        page.addView(diagnosticButton, diagnosticParams);
+        diagnosticButton.setOnClickListener(v -> copyDiagnostics());
+
         TextView footer = text(
                 "يعمل الاكتشاف في الخلفية. تُحفظ إحداثيات الموقع على الجهاز فقط. لن تُستبعد أي منطقة اعتماداً على اسم غير موثّق.",
                 10, MUTED, false);
@@ -145,6 +175,34 @@ public class MainActivity extends Activity {
         page.addView(footer, footerParams);
 
         setContentView(root);
+    }
+
+    private void copyDiagnostics() {
+        RelayDiagnostics.flush(this);
+        StringBuilder report = new StringBuilder();
+        report.append("LUCCI SERVER SCANNER - LOCATION DIAGNOSTICS\n");
+        report.append("time=").append(System.currentTimeMillis()).append('\n');
+        report.append("vpn_running=").append(ObservedEndpointStore.isRunning(this)).append('\n');
+        report.append("location_permission=")
+                .append(checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                        == PackageManager.PERMISSION_GRANTED).append('\n');
+        android.content.SharedPreferences location =
+                getSharedPreferences("lucci_local_location", MODE_PRIVATE);
+        report.append("saved_location=")
+                .append(location.contains("latitude") && location.contains("longitude")).append('\n');
+        if (location.contains("latitude") && location.contains("longitude")) {
+            report.append("captured_at=").append(location.getLong("captured_at", 0L)).append('\n');
+        }
+        report.append("events_newest_first=\n")
+                .append(RelayDiagnostics.getEvents(this).toString());
+        ClipboardManager clipboard =
+                (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("LUCCI diagnostics", report.toString()));
+            Toast.makeText(this, "تم نسخ التقرير التشخيصي؛ الصقه هنا.", Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(this, "تعذر الوصول إلى الحافظة.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void toggleEngine() {
