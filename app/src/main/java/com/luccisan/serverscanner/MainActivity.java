@@ -299,9 +299,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams sumP = new LinearLayout.LayoutParams(-1, -2);
         sumP.topMargin = dp(12);
         content.addView(summary, sumP);
-        rowTitle(summary, "OBSERVED ENDPOINTS", "LOCAL");
+        rowTitle(summary, "OBSERVED MATCH ENDPOINTS", "LOCAL");
         summary.addView(label(discoveredCount() + " discovered records", 18, WHITE, true));
-        summary.addView(label("Only observed records are shown. ACT identifiers are not hard-coded.", 10, MUTED, false));
+        summary.addView(label("Records are created from observed OPBR match-pattern DNS names.", 10, MUTED, false));
+
         LinearLayout details = panel();
         LinearLayout.LayoutParams dp2 = new LinearLayout.LayoutParams(-1, -2);
         dp2.topMargin = dp(10);
@@ -312,7 +313,42 @@ public class MainActivity extends Activity {
         addGap(details, 8);
         details.addView(label("Selected region: " + regionName(), 11, MUTED, false));
         addGap(details, 5);
-        details.addView(label("Login, gateway and shared game services are not treated as match servers by this screen.", 10, MUTED, false));
+        details.addView(label("Login, gateway and shared game services are not listed as match servers.", 10, MUTED, false));
+
+        content.addView(label("MATCH HOSTNAMES", 11, CYAN, true));
+        JSONArray records = ServerDiscoveryStore.snapshot(this);
+        int shown = 0;
+        for (int i = 0; i < records.length(); i++) {
+            org.json.JSONObject item = records.optJSONObject(i);
+            if (item == null) continue;
+            String token = item.optString("regionToken", "unknown").toLowerCase(java.util.Locale.ROOT);
+            if (!selectedRegion.equals(token)) continue;
+            String hostname = item.optString("hostname", "");
+            if (hostname.isEmpty()) continue;
+            LinearLayout server = panel();
+            server.setPadding(dp(11), dp(10), dp(11), dp(10));
+            LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-1, -2);
+            row.topMargin = dp(7);
+            content.addView(server, row);
+            server.addView(label(hostname, 10, WHITE, true));
+            TextView observations = label(item.optInt("observations", 1) + " observations  •  DETECTED", 9, MUTED, false);
+            LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2);
+            op.topMargin = dp(5);
+            server.addView(observations, op);
+            shown++;
+        }
+        if (shown == 0) {
+            LinearLayout empty = panel();
+            LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, -2);
+            ep.topMargin = dp(7);
+            content.addView(empty, ep);
+            empty.addView(label("NO MATCH SERVERS DETECTED YET", 10, MUTED, true));
+            empty.addView(label("The list will populate when the scanner observes matching DNS records.", 10, MUTED, false));
+        }
+        TextView note = label("The selected region is a saved preference only in this build; no traffic is forced to that region.", 10, MUTED, false);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
+        np.topMargin = dp(10);
+        content.addView(note, np);
     }
 
     private void renderInfo() {
