@@ -1,6 +1,7 @@
 package com.luccisan.serverscanner;
 
 import android.app.Activity;
+import android.animation.ValueAnimator;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -110,37 +111,42 @@ public class MainActivity extends Activity {
         FrameLayout splash = new FrameLayout(this);
         splash.setBackgroundColor(BG);
 
+        // The splash uses the same full-resolution human artwork as the standby state.
         LucciBackdrop atmosphere = new LucciBackdrop(this);
         atmosphere.setSplashMode(true);
         splash.addView(atmosphere, new FrameLayout.LayoutParams(-1, -1));
 
-        ImageView portrait = new ImageView(this);
-        portrait.setImageResource(R.drawable.lucci_portrait_art);
-        portrait.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        portrait.setAdjustViewBounds(true);
-        FrameLayout.LayoutParams portraitParams =
-                new FrameLayout.LayoutParams(dp(330), dp(470), Gravity.CENTER);
-        portraitParams.topMargin = dp(18);
-        splash.addView(portrait, portraitParams);
-        portrait.setAlpha(0f);
-        portrait.setScaleX(.97f);
-        portrait.setScaleY(.97f);
-        portrait.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(850L)
-                .setInterpolator(new DecelerateInterpolator()).start();
+        TextView cp0 = label("CP0  /  SPECIAL OPERATIONS", 9, GOLD, true);
+        cp0.setLetterSpacing(.22f);
+        cp0.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams cp0Params =
+                new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        cp0Params.topMargin = dp(30);
+        splash.addView(cp0, cp0Params);
 
         LinearLayout brandStack = new LinearLayout(this);
         brandStack.setOrientation(LinearLayout.VERTICAL);
         brandStack.setGravity(Gravity.CENTER);
-        TextView brand = label("LUCCI", 34, WHITE, true);
-        brand.setLetterSpacing(.22f);
+        TextView brand = label("LUCCI", 38, WHITE, true);
+        brand.setLetterSpacing(.24f);
+        brand.setShadowLayer(dp(12), 0f, 0f, 0xAA071A33);
         brandStack.addView(brand);
-        TextView sub = label("SERVER SCANNER", 12, GOLD, true);
-        sub.setLetterSpacing(.25f);
+        TextView sub = label("SERVER SCANNER", 13, GOLD, true);
+        sub.setLetterSpacing(.28f);
+        sub.setGravity(Gravity.CENTER);
         brandStack.addView(sub);
         FrameLayout.LayoutParams brandParams =
-                new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        brandParams.topMargin = dp(34);
+                new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        brandParams.bottomMargin = dp(104);
         splash.addView(brandStack, brandParams);
+
+        TextView loadingLabel = label("INITIALIZING", 9, 0xFFD7E5F3, true);
+        loadingLabel.setLetterSpacing(.22f);
+        loadingLabel.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams loadingLabelParams =
+                new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        loadingLabelParams.bottomMargin = dp(64);
+        splash.addView(loadingLabel, loadingLabelParams);
 
         ProgressBar progress = new ProgressBar(this, null,
                 android.R.attr.progressBarStyleHorizontal);
@@ -149,18 +155,25 @@ public class MainActivity extends Activity {
         progress.setIndeterminate(false);
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(GOLD));
         progress.setProgressBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(0x554B5B70));
+                android.content.res.ColorStateList.valueOf(0x665D6D82));
         FrameLayout.LayoutParams progressParams =
-                new FrameLayout.LayoutParams(dp(184), dp(3),
+                new FrameLayout.LayoutParams(dp(212), dp(3),
                         Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        progressParams.bottomMargin = dp(48);
+        progressParams.bottomMargin = dp(43);
         splash.addView(progress, progressParams);
 
-        android.animation.ValueAnimator loading =
-                android.animation.ValueAnimator.ofInt(0, 100);
+        brandStack.setAlpha(0f);
+        brandStack.setTranslationY(dp(12));
+        brandStack.animate().alpha(1f).translationY(0f).setStartDelay(180L)
+                .setDuration(760L).setInterpolator(new DecelerateInterpolator()).start();
+        cp0.setAlpha(0f);
+        cp0.animate().alpha(1f).setDuration(600L).start();
+
+        ValueAnimator loading = ValueAnimator.ofInt(0, 100);
         loading.setDuration(3000L);
         loading.addUpdateListener(a -> progress.setProgress((Integer) a.getAnimatedValue()));
         loading.start();
+
         setContentView(splash);
         handler.postDelayed(this::buildMainScreen, 3000L);
     }
@@ -780,26 +793,56 @@ public class MainActivity extends Activity {
         private final Bitmap hybrid;
         private boolean active;
         private boolean splashMode;
+        private float hybridMix;
+        private float cameraPhase;
+        private ValueAnimator transitionAnimator;
+        private ValueAnimator splashAnimator;
 
         LucciBackdrop(Activity context) {
             super(context);
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inScaled = false;
-            human = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_portrait_art, options);
-            hybrid = BitmapFactory.decodeResource(getResources(), R.drawable.lucci_hybrid_active, options);
+            options.inPreferredConfig = Bitmap.Config.RGB_565;
+            human = BitmapFactory.decodeResource(getResources(),
+                    R.drawable.lucci_human_wallpaper, options);
+            hybrid = BitmapFactory.decodeResource(getResources(),
+                    R.drawable.lucci_hybrid_wallpaper, options);
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
             setWillNotDraw(false);
         }
 
         void setActive(boolean value) {
-            if (active != value) {
-                active = value;
+            if (active == value) return;
+            active = value;
+            if (transitionAnimator != null) transitionAnimator.cancel();
+            float target = value ? 1f : 0f;
+            transitionAnimator = ValueAnimator.ofFloat(hybridMix, target);
+            transitionAnimator.setDuration(760L);
+            transitionAnimator.setInterpolator(new DecelerateInterpolator());
+            transitionAnimator.addUpdateListener(a -> {
+                hybridMix = (Float) a.getAnimatedValue();
                 invalidate();
-            }
+            });
+            transitionAnimator.start();
         }
 
         void setSplashMode(boolean value) {
             splashMode = value;
+            if (splashAnimator != null) {
+                splashAnimator.cancel();
+                splashAnimator = null;
+            }
+            if (value) {
+                splashAnimator = ValueAnimator.ofFloat(0f, 1f);
+                splashAnimator.setDuration(3600L);
+                splashAnimator.setRepeatCount(ValueAnimator.INFINITE);
+                splashAnimator.setRepeatMode(ValueAnimator.REVERSE);
+                splashAnimator.addUpdateListener(a -> {
+                    cameraPhase = (Float) a.getAnimatedValue();
+                    invalidate();
+                });
+                splashAnimator.start();
+            }
             invalidate();
         }
 
@@ -807,39 +850,71 @@ public class MainActivity extends Activity {
             super.onDraw(canvas);
             float w = getWidth();
             float h = getHeight();
+            if (w <= 0f || h <= 0f) return;
 
             if (splashMode) {
-                paint.setShader(new LinearGradient(0f, 0f, w * .8f, h,
-                        new int[]{0xFF050912, 0xFF0C1B30, 0xFF050912},
-                        null, Shader.TileMode.CLAMP));
+                float zoom = 1.015f + .028f * cameraPhase;
+                drawCover(canvas, human, zoom, 255);
+                paint.setShader(new LinearGradient(0f, 0f, 0f, h,
+                        new int[]{0x42030918, 0x06030918, 0x2A030912, 0x92030912},
+                        new float[]{0f, .40f, .72f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawRect(0f, 0f, w, h, paint);
                 paint.setShader(null);
+                drawSplashParticles(canvas, w, h);
+                if (splashAnimator != null && splashAnimator.isRunning()) {
+                    postInvalidateDelayed(32L);
+                }
                 return;
             }
 
-            Bitmap image = active ? hybrid : human;
-            if (image == null) image = active ? human : hybrid;
-            if (image != null && w > 0f && h > 0f) {
-                // Center-crop to cover the complete app window, not fit-center inside a card.
-                float scale = Math.max(w / image.getWidth(), h / image.getHeight());
-                float dw = image.getWidth() * scale;
-                float dh = image.getHeight() * scale;
-                float left = (w - dw) * .5f;
-                float top = (h - dh) * .5f;
-                paint.setAlpha(255);
-                paint.setColorFilter(null);
-                paint.setShader(null);
-                canvas.drawBitmap(image, null, new RectF(left, top, left + dw, top + dh), paint);
-            } else {
-                canvas.drawColor(BG);
-            }
+            // Crossfade the two full-screen illustrations; standby always resolves to human.
+            if (hybridMix < .999f) drawCover(canvas, human, 1.025f, Math.round(255f * (1f - hybridMix)));
+            if (hybridMix > .001f) drawCover(canvas, hybrid, 1.025f, Math.round(255f * hybridMix));
 
-            // Keep interface text readable while leaving Lucci clearly visible behind it.
             paint.setShader(new LinearGradient(0f, 0f, 0f, h,
-                    new int[]{0x44030912, 0x3A030912, 0x65030912, 0xB0030912},
-                    new float[]{0f, .36f, .70f, 1f}, Shader.TileMode.CLAMP));
+                    new int[]{0x66030916, 0x30030916, 0x4D030912, 0xA8030912},
+                    new float[]{0f, .36f, .68f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0f, 0f, w, h, paint);
             paint.setShader(null);
+
+            if (transitionAnimator != null && transitionAnimator.isRunning()) {
+                postInvalidateDelayed(32L);
+            }
+        }
+
+        private void drawCover(Canvas canvas, Bitmap bitmap, float zoom, int alpha) {
+            if (bitmap == null || alpha <= 0) return;
+            float w = getWidth();
+            float h = getHeight();
+            float scale = Math.max(w / bitmap.getWidth(), h / bitmap.getHeight()) * zoom;
+            float dw = bitmap.getWidth() * scale;
+            float dh = bitmap.getHeight() * scale;
+            float left = (w - dw) * .5f;
+            float top = (h - dh) * .5f;
+            paint.setShader(null);
+            paint.setColorFilter(null);
+            paint.setAlpha(Math.max(0, Math.min(255, alpha)));
+            canvas.drawBitmap(bitmap, null, new RectF(left, top, left + dw, top + dh), paint);
+            paint.setAlpha(255);
+        }
+
+        private void drawSplashParticles(Canvas canvas, float w, float h) {
+            paint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 14; i++) {
+                float phase = cameraPhase * 2f * (float) Math.PI;
+                float x = (i * 71f + (float) Math.sin(phase + i) * dp(9) + w * .04f)
+                        % Math.max(1f, w);
+                float y = (h * (.16f + (i % 7) * .105f)
+                        + (float) Math.cos(phase * .7f + i) * dp(7));
+                paint.setColor(i % 3 == 0 ? 0x77D9B77B : 0x447DB8EE);
+                canvas.drawCircle(x, y, dp(i % 3 == 0 ? 1.7f : 1.1f), paint);
+            }
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (splashAnimator != null) splashAnimator.cancel();
+            if (transitionAnimator != null) transitionAnimator.cancel();
+            super.onDetachedFromWindow();
         }
     }
 
