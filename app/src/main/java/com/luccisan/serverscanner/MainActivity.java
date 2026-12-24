@@ -180,20 +180,20 @@ public class MainActivity extends Activity {
     private void copyDiagnostics() {
         RelayDiagnostics.flush(this);
         StringBuilder report = new StringBuilder();
-        report.append("LUCCI SERVER SCANNER - LOCATION DIAGNOSTICS\\n");
-        report.append("time=").append(System.currentTimeMillis()).append('\\n');
-        report.append("vpn_running=").append(ObservedEndpointStore.isRunning(this)).append('\\n');
+        report.append("LUCCI SERVER SCANNER - LOCATION DIAGNOSTICS\n");
+        report.append("time=").append(System.currentTimeMillis()).append('\n');
+        report.append("vpn_running=").append(ObservedEndpointStore.isRunning(this)).append('\n');
         report.append("location_permission=")
                 .append(checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
-                        == PackageManager.PERMISSION_GRANTED).append('\\n');
+                        == PackageManager.PERMISSION_GRANTED).append('\n');
         android.content.SharedPreferences location =
                 getSharedPreferences("lucci_local_location", MODE_PRIVATE);
         report.append("saved_location=")
-                .append(location.contains("latitude") && location.contains("longitude")).append('\\n');
+                .append(location.contains("latitude") && location.contains("longitude")).append('\n');
         if (location.contains("latitude") && location.contains("longitude")) {
-            report.append("captured_at=").append(location.getLong("captured_at", 0L)).append('\\n');
+            report.append("captured_at=").append(location.getLong("captured_at", 0L)).append('\n');
         }
-        report.append("events_newest_first=\\n")
+        report.append("events_newest_first=\n")
                 .append(RelayDiagnostics.getEvents(this).toString());
         ClipboardManager clipboard =
                 (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
