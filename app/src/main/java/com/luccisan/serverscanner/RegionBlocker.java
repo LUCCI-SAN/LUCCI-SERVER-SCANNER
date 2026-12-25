@@ -46,7 +46,16 @@ final class RegionBlocker {
     }
 
     static boolean shouldDrop(String ip, int port) {
-        if (!enabled || ip == null || (port != 5111 && port != 6001)) return false;
+        return (port == 5111 || port == 6001) && drop(ip);
+    }
+
+    /** The game also reaches these hosts over TCP, so UDP alone is not enough. */
+    static boolean shouldDropTcp(String ip, int port) {
+        return (port == 5000 || port == 5001) && drop(ip);
+    }
+
+    private static boolean drop(String ip) {
+        if (!enabled || ip == null) return false;
         String region = REGION_BY_IP.get(ip);
         if (region == null || region.equals(selected)) return false;
         DROPPED.incrementAndGet();

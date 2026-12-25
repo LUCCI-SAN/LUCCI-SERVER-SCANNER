@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
     private LinearLayout nav;
     private TextView statusValue;
     private TextView engineBadge;
+    private TextView blockHint;
     private TextView regionValue;
     private TextView serverCountValue;
     private TextView connectionTimeValue;
@@ -401,6 +402,12 @@ public class MainActivity extends Activity {
         RegionBlocker.configure(blockingEnabled(), selectedRegion);
     }
 
+    private String blockingHint() {
+        return (blockingEnabled() ? "يحجب المنطقتين غير " + regionName()
+                + " • المحجوب: " + RegionBlocker.droppedCount() : "لا يوجد حجب حالياً")
+                + "\nقد يمنع العثور على مباراة أو يقطعها. أوقفه إن حدث ذلك.";
+    }
+
     private void addBlockingControls() {
         boolean on = blockingEnabled();
         Button toggle = actionButton(on ? "الحجب التجريبي: يعمل — اضغط للإيقاف"
@@ -415,9 +422,8 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.topMargin = dp(12);
         content.addView(toggle, p);
-        TextView hint = label((on ? "يحجب المنطقتين غير " + regionName()
-                + " • الحزم المحجوبة: " + RegionBlocker.droppedCount() : "لا يوجد حجب حالياً")
-                + "\nقد يمنع العثور على مباراة أو يقطعها. أوقفه إن حدث ذلك.", 10, MUTED, false);
+        TextView hint = label(blockingHint(), 10, MUTED, false);
+        blockHint = hint;
         hint.setPadding(0, dp(6), 0, 0);
         content.addView(hint);
     }
@@ -631,6 +637,7 @@ public class MainActivity extends Activity {
         if (isFinishing() || isDestroyed()) return;
         boolean running = ObservedEndpointStore.isRunning(this);
         if (engineBadge != null) engineBadge.setText(running ? "ACTIVE" : "STANDBY");
+        if (blockHint != null) blockHint.setText(blockingHint());
         if (statusValue != null) {
             statusValue.setText(running ? "● SYSTEM ACTIVE  /  DISCOVERY RUNNING" : "○ SYSTEM STANDBY");
             statusValue.setTextColor(running ? 0xFF83E0B0 : MUTED);

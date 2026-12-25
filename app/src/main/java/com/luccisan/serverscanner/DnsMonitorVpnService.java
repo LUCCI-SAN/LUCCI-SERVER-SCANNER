@@ -227,6 +227,11 @@ public class DnsMonitorVpnService extends VpnService {
                 }
 
                 @Override
+                public boolean shouldDropTcp(String address, int port) {
+                    return RegionBlocker.shouldDropTcp(address, port);
+                }
+
+                @Override
                 public void onTcpConnected(String address, int port, long connectMillis) {
                     ObservedTrafficStore.recordTcpConnect(
                             DnsMonitorVpnService.this, address, port, connectMillis);

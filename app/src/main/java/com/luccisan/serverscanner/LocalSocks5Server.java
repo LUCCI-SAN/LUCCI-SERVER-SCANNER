@@ -35,6 +35,7 @@ final class LocalSocks5Server implements Closeable {
         void onDnsResolved(String domain, String address);
         void onUdpPacket(String address, int port, boolean outbound, byte[] payload);
         boolean shouldDropUdp(String address, int port);
+        boolean shouldDropTcp(String address, int port);
     }
 
     private static final int SOCKS_VERSION = 5;
@@ -187,6 +188,12 @@ final class LocalSocks5Server implements Closeable {
             InetAddress address = resolveAddress(target.host, false);
             resolvedTarget = address.getHostAddress();
             observer.onDestination(resolvedTarget, target.port, "TCP");
+            if (observer.shouldDropTcp(resolvedTarget, target.port)) {
+                RelayDiagnostics.event(vpn, "REGION_BLOCK TCP " + resolvedTarget + ":" + target.port);
+                writeReply(clientOutput, 2);
+                remote.close();
+                return;
+            }
             remote.setTcpNoDelay(true);
             remote.setKeepAlive(true);
             long connectStarted = System.nanoTime();
