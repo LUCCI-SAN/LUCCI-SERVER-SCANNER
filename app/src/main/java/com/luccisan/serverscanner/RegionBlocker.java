@@ -1,16 +1,21 @@
 package com.luccisan.serverscanner;
 
+import android.content.SharedPreferences;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Experimental, opt-in region block. Drops game UDP (5111 and 6001) sent to hosts
- * whose obr-{region}-act-N name belongs to one of the two regions the user did not
- * select. Unknown region names are never blocked.
+ * Experimental region block, active while the engine runs. Drops game UDP (5111 and 6001) sent to hosts
+ * whose obr-{region}-act-N name belongs to a region that is not allowed. Unknown region names are never blocked.
  */
 final class RegionBlocker {
     private static final Pattern HOST = Pattern.compile(
@@ -19,13 +24,36 @@ final class RegionBlocker {
     private static final AtomicLong DROPPED = new AtomicLong();
     private static final Map<String, AtomicLong> DROPPED_BY_IP = new ConcurrentHashMap<>();
     private static volatile boolean enabled;
-    private static volatile String selected = "frankfurt";
+    private static volatile Set<String> allowed = Collections.singleton("frankfurt");
 
     private RegionBlocker() {}
 
+    static final String PREFS = "lucci_ui";
+    static final String KEY_AUTO = "auto_mode";
+    static final String KEY_AUTO_ALLOWED = "auto_allowed";
+    static final String KEY_PROBED_HOSTS = "probed_hosts";
+
     static void configure(boolean on, String region) {
-        selected = region;
+        configure(on, Collections.singleton(region));
+    }
+
+    static void configure(boolean on, Set<String> regions) {
+        allowed = new HashSet<>(regions);
         enabled = on;
+    }
+
+    /** Applies the saved mode. In automatic mode with no measurement, nothing is blocked. */
+    static void configureFrom(SharedPreferences prefs) {
+        if (prefs.getBoolean(KEY_AUTO, true)) {
+            configure(true, prefs.getStringSet(KEY_AUTO_ALLOWED,
+                    new HashSet<>(Arrays.asList(AutoRegionSelector.REGIONS))));
+        } else {
+            configure(true, prefs.getString("selected_region", "frankfurt"));
+        }
+        for (String host : prefs.getStringSet(KEY_PROBED_HOSTS, Collections.emptySet())) {
+            String[] parts = host.split(" ");
+            if (parts.length == 2) REGION_BY_IP.put(parts[0], parts[1]);
+        }
     }
 
     static void beginSession() {
@@ -57,7 +85,7 @@ final class RegionBlocker {
     private static boolean drop(String ip) {
         if (!enabled || ip == null) return false;
         String region = REGION_BY_IP.get(ip);
-        if (region == null || region.equals(selected)) return false;
+        if (region == null || allowed.contains(region)) return false;
         DROPPED.incrementAndGet();
         DROPPED_BY_IP.computeIfAbsent(ip, key -> new AtomicLong()).incrementAndGet();
         return true;

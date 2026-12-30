@@ -189,8 +189,7 @@ public class DnsMonitorVpnService extends VpnService {
             MatchServerTracker.beginSession(this);
             RegionBlocker.beginSession();
             android.content.SharedPreferences ui = getSharedPreferences("lucci_ui", MODE_PRIVATE);
-            RegionBlocker.configure(ui.getBoolean("block_enabled", false),
-                    ui.getString("selected_region", "frankfurt"));
+            RegionBlocker.configureFrom(ui);
             // Addresses seen recently stay known even if Android answers DNS from its cache.
             org.json.JSONArray known = ObservedEndpointStore.getEndpoints(this);
             for (int i = 0; i < known.length(); i++) {
@@ -310,7 +309,7 @@ public class DnsMonitorVpnService extends VpnService {
             hevConfig = config;
             running = true;
             ObservedEndpointStore.setState(this, true,
-                    "محرك VPN يعمل: تمرير TCP/UDP لـ OPBR عبر Hev دون حجب الخوادم. IPv4 فقط حالياً.");
+                    "محرك VPN يعمل: تمرير TCP/UDP لـ OPBR عبر Hev مع حجب المناطق غير المسموحة. IPv4 فقط حالياً.");
             watchdogHandler.postDelayed(engineWatchdog, 500);
         } catch (PackageManager.NameNotFoundException error) {
             if (pendingSocks != null) pendingSocks.close();

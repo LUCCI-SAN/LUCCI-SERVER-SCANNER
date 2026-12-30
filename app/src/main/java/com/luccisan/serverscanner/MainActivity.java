@@ -64,6 +64,8 @@ public class MainActivity extends Activity {
     private TextView statusValue;
     private TextView engineBadge;
     private TextView blockHint;
+    private boolean measuring;
+    private String autoSummary = "";
     private TextView regionValue;
     private TextView serverCountValue;
     private TextView connectionTimeValue;
@@ -90,6 +92,7 @@ public class MainActivity extends Activity {
                 .getString(KEY_REGION, "frankfurt");
         soundsEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
                 .getBoolean("sounds_enabled", true);
+        autoSummary = getSharedPreferences(PREFS, MODE_PRIVATE).getString("auto_summary", "");
         showSplash();
     }
 
@@ -264,7 +267,7 @@ public class MainActivity extends Activity {
         TextView heading = label("CONTROL CENTER", 20, WHITE, true);
         heading.setLetterSpacing(.035f);
         content.addView(heading);
-        TextView caption = label("LIVE DISCOVERY  •  MANUAL REGION PREFERENCE", 9, GOLD, true);
+        TextView caption = label("LIVE DISCOVERY  •  REGION BLOCKING", 9, GOLD, true);
         caption.setLetterSpacing(.08f);
         LinearLayout.LayoutParams captionParams = new LinearLayout.LayoutParams(-1, -2);
         captionParams.topMargin = dp(3);
@@ -297,7 +300,7 @@ public class MainActivity extends Activity {
         activationParams.topMargin = dp(9);
         content.addView(activationButton, activationParams);
 
-        activationLabel = label(running ? "TAP TO DEACTIVATE" : "TAP TO ACTIVATE",
+        activationLabel = label(running ? "TAP TO DEACTIVATE" : measuring ? "MEASURING SERVERS…" : "TAP TO ACTIVATE",
                 9, MUTED, true);
         activationLabel.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams activationLabelParams =
@@ -311,7 +314,7 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(-1, -2);
         metricsParams.topMargin = dp(14);
         content.addView(metrics, metricsParams);
-        metrics.addView(metric("SELECTED REGION", regionName(), 0),
+        metrics.addView(metric("SELECTED REGION", activeRegionLabel(), 0),
                 new LinearLayout.LayoutParams(0, dp(96), 1f));
         metrics.addView(metric("SERVERS FOUND", discoveredCount(), 0),
                 new LinearLayout.LayoutParams(0, dp(96), 1f));
@@ -342,8 +345,8 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(-1, -2);
         scp.topMargin = dp(8);
         content.addView(selectedCard, scp);
-        rowTitle(selectedCard, "CURRENT REGION", "MANUAL");
-        selectedCard.addView(label(regionName().toUpperCase(), 17, CYAN, true));
+        rowTitle(selectedCard, "CURRENT REGION", autoMode() ? "AUTO" : "MANUAL");
+        selectedCard.addView(label(activeRegionLabel().toUpperCase(), 17, CYAN, true));
 
         Button regionMenu = actionButton("SELECT REGION  •  " + regionName().toUpperCase() + "  ▾");
         LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(-1, dp(48));
@@ -357,7 +360,7 @@ public class MainActivity extends Activity {
             menu.getMenu().add("North America — Oregon").setOnMenuItemClickListener(item -> { chooseRegion("oregon"); return true; });
             menu.show();
         });
-        TextView note = label("Region selection is saved locally. The experimental block on the home page keeps only this region.", 10, MUTED, false);
+        TextView note = label("Choosing a region here switches to manual mode: while running, only that region is kept.", 10, MUTED, false);
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
         np.topMargin = dp(10);
         content.addView(note, np);
@@ -394,43 +397,127 @@ public class MainActivity extends Activity {
         return item;
     }
 
-    private boolean blockingEnabled() {
-        return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("block_enabled", false);
+    private boolean autoMode() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(RegionBlocker.KEY_AUTO, true);
     }
 
     private void applyBlocking() {
-        RegionBlocker.configure(blockingEnabled(), selectedRegion);
+        RegionBlocker.configureFrom(getSharedPreferences(PREFS, MODE_PRIVATE));
+    }
+
+    private String activeRegionLabel() {
+        if (!autoMode()) return regionName();
+        java.util.Set<String> allowed = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getStringSet(RegionBlocker.KEY_AUTO_ALLOWED, null);
+        if (allowed == null) return "Auto";
+        StringBuilder out = new StringBuilder();
+        for (String region : AutoRegionSelector.REGIONS) {
+            if (!allowed.contains(region)) continue;
+            if (out.length() > 0) out.append(" + ");
+            out.append(displayName(region));
+        }
+        return out.toString();
+    }
+
+    private static String displayName(String region) {
+        if ("tokyo".equals(region)) return "Tokyo";
+        if ("oregon".equals(region)) return "Oregon";
+        return "Frankfurt";
     }
 
     private String blockingHint() {
-        return (blockingEnabled() ? "يحجب المنطقتين غير " + regionName()
-                + " • المحجوب: " + RegionBlocker.droppedCount() : "لا يوجد حجب حالياً")
-                + "\nقد يمنع العثور على مباراة أو يقطعها. أوقفه إن حدث ذلك.";
+        String state = ObservedEndpointStore.isRunning(this)
+                ? "المسموح: " + activeRegionLabel() + " • المحجوب: " + RegionBlocker.droppedCount()
+                : autoMode() ? "تلقائي: يقيس السيرفرات عند التشغيل ويحجب الضعيفة"
+                : "يدوي: يبقي " + regionName() + " فقط عند التشغيل";
+        if (autoMode() && !autoSummary.isEmpty()) state += "\n" + autoSummary;
+        return state + "\nقد يمنع الحجب العثور على مباراة أو يقطعها. أوقف التشغيل إن حدث ذلك.";
     }
 
     private void addBlockingControls() {
-        boolean on = blockingEnabled();
-        Button toggle = actionButton(on ? "الحجب التجريبي: يعمل — اضغط للإيقاف"
-                : "الحجب التجريبي: متوقف — اضغط للتشغيل");
-        toggle.setOnClickListener(v -> {
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putBoolean("block_enabled", !on).apply();
-            applyBlocking();
+        boolean auto = autoMode();
+        Button mode = actionButton(auto ? "وضع الحجب: تلقائي — اضغط لليدوي"
+                : "وضع الحجب: يدوي — اضغط للتلقائي");
+        mode.setOnClickListener(v -> {
+            if (measuring) return;
             playTone();
-            renderPage();
+            if (!auto && ObservedEndpointStore.isRunning(this)) {
+                // Measure first so a stale result is never applied to a live match.
+                measureThen(() -> setAutoMode(true));
+            } else {
+                setAutoMode(!auto);
+            }
         });
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.topMargin = dp(12);
-        content.addView(toggle, p);
+        content.addView(mode, p);
         TextView hint = label(blockingHint(), 10, MUTED, false);
         blockHint = hint;
         hint.setPadding(0, dp(6), 0, 0);
         content.addView(hint);
     }
 
+    private void setAutoMode(boolean auto) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean(RegionBlocker.KEY_AUTO, auto).apply();
+        applyBlocking();
+        renderPage();
+    }
+
+    private void measureThen(Runnable next) {
+        measuring = true;
+        autoSummary = "جارٍ قياس البينق…";
+        refreshLiveValues();
+        new Thread(() -> {
+            RegionProber.Report report = null;
+            try {
+                report = RegionProber.run(getApplicationContext());
+            } catch (Exception ignored) { }
+            RegionProber.Report result = report;
+            handler.post(() -> {
+                measuring = false;
+                if (isFinishing() || isDestroyed()) return;
+                saveMeasurement(result);
+                next.run();
+                renderPage();
+                refreshLiveValues();
+            });
+        }, "lucci-region-probe").start();
+    }
+
+    private void saveMeasurement(RegionProber.Report report) {
+        java.util.Set<String> allowed = new java.util.HashSet<>(AutoRegionSelector.allowed(
+                report == null ? new java.util.ArrayList<>() : report.stats));
+        StringBuilder summary = new StringBuilder();
+        boolean anyReachable = false;
+        if (report != null) {
+            for (AutoRegionSelector.Stats s : report.stats) {
+                anyReachable |= s.reachable();
+                summary.append(displayName(s.region)).append(": ");
+                if (s.reachable()) {
+                    summary.append(s.pingMs).append("ms ±").append(s.jitterMs)
+                            .append(" فقد ").append(s.lossPercent).append('%');
+                    if (report.estimated.contains(s.region)) summary.append(" (تقديري)");
+                } else {
+                    summary.append("لا رد");
+                }
+                summary.append(allowed.contains(s.region) ? " ✓" : " ✗").append('\n');
+            }
+        }
+        if (!anyReachable) summary.append("تعذر القياس، لن يُحجب شيء.");
+        autoSummary = summary.toString().trim();
+        android.content.SharedPreferences.Editor editor =
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putStringSet(RegionBlocker.KEY_AUTO_ALLOWED, allowed)
+                        .putString("auto_summary", autoSummary);
+        if (report != null) editor.putStringSet(RegionBlocker.KEY_PROBED_HOSTS, report.hosts);
+        editor.apply();
+    }
+
     private void chooseRegion(String id) {
         selectedRegion = id;
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_REGION, id).apply();
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_REGION, id)
+                .putBoolean(RegionBlocker.KEY_AUTO, false).apply();
         applyBlocking();
         playTone();
         renderPage();
@@ -490,7 +577,7 @@ public class MainActivity extends Activity {
             empty.addView(label("NO MATCH SERVERS DETECTED YET", 10, MUTED, true));
             empty.addView(label("The list will populate when the scanner observes matching DNS records.", 10, MUTED, false));
         }
-        TextView note = label("The selected region is a saved preference only in this build; no traffic is forced to that region.", 10, MUTED, false);
+        TextView note = label("While running, match servers outside the allowed regions are blocked.", 10, MUTED, false);
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
         np.topMargin = dp(10);
         content.addView(note, np);
@@ -551,7 +638,7 @@ public class MainActivity extends Activity {
             shown++;
         }
         if (shown == 0) servers.addView(label("No match servers detected for this region yet.", 10, MUTED, false));
-        servers.addView(label("Region choice is a saved preference only; it does not redirect or block game traffic.", 9, MUTED, false));
+        servers.addView(label("While running, match servers outside the allowed regions are blocked.", 9, MUTED, false));
     }
 
     private void renderNavigation() {
@@ -595,15 +682,16 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        if (measuring) return;
         Intent prepare = VpnService.prepare(this);
         if (prepare != null) startActivityForResult(prepare, VPN_REQUEST_CODE);
-        else startVpnEngine();
+        else startWithBlocking();
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == VPN_REQUEST_CODE) {
-            if (resultCode == RESULT_OK) startVpnEngine();
+            if (resultCode == RESULT_OK) startWithBlocking();
             else Toast.makeText(this, "VPN permission was not granted.", Toast.LENGTH_LONG).show();
         }
     }
@@ -618,6 +706,11 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {
             Toast.makeText(this, "اضبط بطارية LUCCI على «بلا قيود» من إعدادات التطبيق.", Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void startWithBlocking() {
+        if (autoMode()) measureThen(this::startVpnEngine);
+        else startVpnEngine();
     }
 
     private void startVpnEngine() {
@@ -644,7 +737,8 @@ public class MainActivity extends Activity {
         }
         if (activationButton != null) activationButton.setActive(running);
         if (backdrop != null) backdrop.setActive(running);
-        if (activationLabel != null) activationLabel.setText(running ? "TAP TO DEACTIVATE" : "TAP TO ACTIVATE");
+        if (activationLabel != null) activationLabel.setText(running ? "TAP TO DEACTIVATE"
+                : measuring ? "MEASURING SERVERS…" : "TAP TO ACTIVATE");
         if (lucciFormLabel != null) {
             lucciFormLabel.setText(running ? "LEOPARD FORM  /  ONLINE" : "HUMAN FORM  /  STANDBY");
             lucciFormLabel.setTextColor(running ? 0xFF8CE8C2 : GOLD);
@@ -660,7 +754,7 @@ public class MainActivity extends Activity {
             TextView servers = findMetricValue("SERVERS FOUND");
             TextView time = findMetricValue("CONNECTION TIME");
             TextView speed = findMetricValue("NETWORK SPEED");
-            if (region != null) region.setText(regionName());
+            if (region != null) region.setText(activeRegionLabel());
             if (servers != null) servers.setText(discoveredCount());
             if (time != null) time.setText(connectionDuration());
             if (speed != null) speed.setText(NetworkSpeedMonitor.getDisplayValue());
@@ -712,7 +806,9 @@ public class MainActivity extends Activity {
                 + "vpn_running=" + ObservedEndpointStore.isRunning(this) + "\n"
                 + "selected_region=" + selectedRegion + "\n"
                 + "discovered_records=" + discoveredCount() + "\n"
-                + "block_enabled=" + blockingEnabled() + "\n"
+                + "auto_mode=" + autoMode() + "\n"
+                + "allowed=" + activeRegionLabel() + "\n"
+                + "measurement=\n" + autoSummary + "\n"
                 + "blocked_packets=" + RegionBlocker.droppedCount() + "\n"
                 + "known_server_ips=\n" + RegionBlocker.summary()
                 + "udp_5111_6001=\n" + PreMatchUdpProbeTracker.snapshot(this).optJSONArray("endpoints") + "\n"

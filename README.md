@@ -28,14 +28,19 @@ The initial `oregon` entry is deliberately marked unverified. The known hostname
 
 ## Filtering status
 
-Automatic server blocking is **not implemented or enabled** in this milestone. Earlier diagnostic code remains in the repository for reference, but it is no longer exposed in the main user interface. Geographic proximity is not a measurement of route latency or match quality. No region is filtered until server mappings, physical region data, and a safe game-selection mechanism have been independently validated.
+Experimental region blocking runs while the engine is on; the start button controls both.
+
+- Automatic (default): before starting, each region is timed with TCP connects. Regions above 150 ms, above 40 ms jitter or above 20% loss are blocked. The best region is always kept, and nothing is blocked if nothing answers.
+- Manual: only the selected region is kept.
+
+If match hosts do not answer, the AWS endpoint of the same-named area is used and marked as an estimate.
 
 ## Data handling
 
 - The remote catalogue is read-only from the app.
 - Newly observed hostnames and IP addresses are saved locally only.
 - No packet payloads are stored by the discovery catalogue.
-- No active probes are sent.
+- Automatic mode sends TCP connection probes to match hosts (or the AWS regional endpoints) when measuring.
 - The user's coordinates are not transmitted.
 - Catalogue refresh is attempted at most once every six hours, with a bundled/cached fallback.
 
